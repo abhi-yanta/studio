@@ -28,31 +28,11 @@ import {
 } from "@/components/ui/alert-dialog"
 
 
-export default function ManageClassesPage() {
-  const { user, isUserLoading, firestore } = useUser();
-  const router = useRouter();
-  const { toast } = useToast();
-
-  const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false);
-  const [isAddStudentDialogOpen, setIsAddStudentDialogOpen] = useState(false);
-  const [selectedClass, setSelectedClass] = useState<Class | null>(null);
+function CreateClassDialog({ teacherId, firestore }) {
+  const [isOpen, setIsOpen] = useState(false);
   const [newClassName, setNewClassName] = useState('');
   const [newClassSchedule, setNewClassSchedule] = useState('');
-  const [studentEmailToAdd, setStudentEmailToAdd] = useState('');
-
-  useEffect(() => {
-    if (!isUserLoading && !user) {
-      router.push('/teacher/login');
-    }
-  }, [user, isUserLoading, router]);
-
-  const teacherId = useMemo(() => user?.uid, [user]);
-
-  const teacherClassesQuery = useMemoFirebase(() => {
-    if (!teacherId || !firestore) return null;
-    return query(collection(firestore, 'classes'), where('teacherId', '==', teacherId));
-  }, [teacherId, firestore]);
-  const { data: teacherClasses, isLoading: isLoadingClasses } = useCollection<Class>(teacherClassesQuery);
+  const { toast } = useToast();
 
   const handleCreateClass = () => {
     if (!newClassName || !newClassSchedule || !firestore || !teacherId) {
@@ -78,26 +58,83 @@ export default function ManageClassesPage() {
     });
     setNewClassName('');
     setNewClassSchedule('');
-    setIsCreateDialogOpen(false);
+    setIsOpen(false);
   };
+
+  return (
+    <Dialog open={isOpen} onOpenChange={setIsOpen}>
+      <DialogTrigger asChild>
+        <Button>
+          <PlusCircle className="mr-2 h-4 w-4" /> Create New Class
+        </Button>
+      </DialogTrigger>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Create a New Class</DialogTitle>
+          <DialogDescription>
+            Fill in the details below to add a new class to your schedule.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="grid gap-4 py-4">
+          <div className="grid grid-cols-4 items-center gap-4">
+            <Label htmlFor="name" className="text-right">Name</Label>
+            <Input id="name" value={newClassName} onChange={(e) => setNewClassName(e.target.value)} className="col-span-3" placeholder="e.g. Introduction to AI" />
+          </div>
+          <div className="grid grid-cols-4 items-center gap-4">
+            <Label htmlFor="schedule" className="text-right">Schedule</Label>
+            <Input id="schedule" value={newClassSchedule} onChange={(e) => setNewClassSchedule(e.target.value)} className="col-span-3" placeholder="e.g. Mon, Wed 11:00 AM" />
+          </div>
+        </div>
+        <DialogFooter>
+          <DialogClose asChild>
+            <Button variant="outline">Cancel</Button>
+          </DialogClose>
+          <Button onClick={handleCreateClass}>Create Class</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+
+export default function ManageClassesPage() {
+  const { user, isUserLoading, firestore } = useUser();
+  const router = useRouter();
+  const { toast } = useToast();
+  
+  const [isAddStudentDialogOpen, setIsAddStudentDialogOpen] = useState(false);
+  const [selectedClass, setSelectedClass] = useState<Class | null>(null);
+  const [studentEmailToAdd, setStudentEmailToAdd] = useState('');
+
+  useEffect(() => {
+    if (!isUserLoading && !user) {
+      router.push('/teacher/login');
+    }
+  }, [user, isUserLoading, router]);
+
+  const teacherId = useMemo(() => user?.uid, [user]);
+
+  const teacherClassesQuery = useMemoFirebase(() => {
+    if (!teacherId || !firestore) return null;
+    return query(collection(firestore, 'classes'), where('teacherId', '==', teacherId));
+  }, [teacherId, firestore]);
+  const { data: teacherClasses, isLoading: isLoadingClasses } = useCollection<Class>(teacherClassesQuery);
+
   
   const handleDeleteClass = async (classId: string) => {
     if (!firestore) return;
      try {
         const batch = writeBatch(firestore);
         
-        // Delete the class document
         const classRef = doc(firestore, 'classes', classId);
         batch.delete(classRef);
 
-        // Find and delete associated sessions and their attendance records
         const sessionsQuery = query(collection(firestore, 'sessions'), where('classId', '==', classId));
         const sessionsSnapshot = await getDocs(sessionsQuery);
         
         for (const sessionDoc of sessionsSnapshot.docs) {
             const sessionRef = doc(firestore, 'sessions', sessionDoc.id);
             
-            // Find and delete attendance records for the session
             const attendanceQuery = query(collection(firestore, 'attendance'), where('sessionId', '==', sessionDoc.id));
             const attendanceSnapshot = await getDocs(attendanceQuery);
             attendanceSnapshot.forEach(attDoc => {
@@ -197,37 +234,7 @@ export default function ManageClassesPage() {
             <h1 className="text-3xl font-bold font-headline">Manage Classes</h1>
             <p className="text-muted-foreground">Create, update, and manage your classes.</p>
         </div>
-        <Dialog open={isCreateDialogOpen} onOpenChange={setIsCreateDialogOpen}>
-          <DialogTrigger asChild>
-            <Button>
-              <PlusCircle className="mr-2 h-4 w-4" /> Create New Class
-            </Button>
-          </DialogTrigger>
-          <DialogContent>
-            <DialogHeader>
-              <DialogTitle>Create a New Class</DialogTitle>
-              <DialogDescription>
-                Fill in the details below to add a new class to your schedule.
-              </DialogDescription>
-            </DialogHeader>
-            <div className="grid gap-4 py-4">
-              <div className="grid grid-cols-4 items-center gap-4">
-                <Label htmlFor="name" className="text-right">Name</Label>
-                <Input id="name" value={newClassName} onChange={(e) => setNewClassName(e.target.value)} className="col-span-3" placeholder="e.g. Introduction to AI" />
-              </div>
-              <div className="grid grid-cols-4 items-center gap-4">
-                <Label htmlFor="schedule" className="text-right">Schedule</Label>
-                <Input id="schedule" value={newClassSchedule} onChange={(e) => setNewClassSchedule(e.target.value)} className="col-span-3" placeholder="e.g. Mon, Wed 11:00 AM" />
-              </div>
-            </div>
-            <DialogFooter>
-              <DialogClose asChild>
-                <Button variant="outline">Cancel</Button>
-              </DialogClose>
-              <Button onClick={handleCreateClass}>Create Class</Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
+        <CreateClassDialog teacherId={teacherId} firestore={firestore} />
       </div>
 
       <Card className="shadow-lg">
