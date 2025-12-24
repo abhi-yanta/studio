@@ -23,17 +23,19 @@ import {
 } from 'lucide-react';
 import { useUser } from '@/firebase';
 import { FirebaseClientProvider } from '@/firebase/client-provider';
+import { usePathname } from 'next/navigation';
 
 const navItems = [
   { href: '/teacher', icon: LayoutDashboard, label: 'Dashboard' },
-  { href: '#', icon: BookOpen, label: 'Classes' },
-  { href: '#', icon: UsersRound, label: 'Students' },
-  { href: '#', icon: BarChart3, label: 'Reports' },
-  { href: '#', icon: Settings, label: 'Settings' },
+  { href: '/teacher/classes', icon: BookOpen, label: 'Classes' },
+  { href: '/teacher/students', icon: UsersRound, label: 'Students' },
+  { href: '/teacher/reports', icon: BarChart3, label: 'Reports' },
+  { href: '/teacher/settings', icon: Settings, label: 'Settings' },
 ];
 
 function TeacherLayoutContent({ children }: { children: React.ReactNode }) {
   const { user, auth } = useUser();
+  const pathname = usePathname();
 
   const handleLogout = () => {
     if (auth) {
@@ -66,7 +68,7 @@ function TeacherLayoutContent({ children }: { children: React.ReactNode }) {
                   <SidebarMenuButton
                     href={item.href}
                     tooltip={item.label}
-                    isActive={item.href === '/teacher'}
+                    isActive={pathname === item.href}
                   >
                     <item.icon />
                     <span>{item.label}</span>
@@ -78,6 +80,7 @@ function TeacherLayoutContent({ children }: { children: React.ReactNode }) {
           <SidebarFooter>
             {user ? (
               <UserNav
+                userType='teacher'
                 name={name}
                 email={email}
                 avatarUrl={avatarUrl}
@@ -95,7 +98,7 @@ function TeacherLayoutContent({ children }: { children: React.ReactNode }) {
             )}
           </SidebarFooter>
         </Sidebar>
-        <main className="flex-1 p-4 sm:p-6 lg:p-8">{children}</main>
+        <main className="flex-1 p-4 sm:p-6 lg:p-8 bg-secondary/20">{children}</main>
       </div>
     </SidebarProvider>
   );

@@ -16,7 +16,7 @@ function StudentLayoutContent({ children }: { children: React.ReactNode }) {
   const avatarFallback = name.charAt(0).toUpperCase();
 
   return (
-    <div className="min-h-screen flex flex-col bg-background">
+    <div className="min-h-screen flex flex-col bg-secondary/20">
       <header className="sticky top-0 z-40 w-full border-b bg-card">
         <div className="container flex h-16 items-center space-x-4 sm:justify-between sm:space-x-0">
           <div className="flex gap-6 md:gap-10">
@@ -30,6 +30,7 @@ function StudentLayoutContent({ children }: { children: React.ReactNode }) {
           <div className="flex flex-1 items-center justify-end space-x-4">
             {user && (
               <UserNav
+                userType="student"
                 name={name}
                 email={email}
                 avatarUrl={avatarUrl}

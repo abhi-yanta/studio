@@ -2,17 +2,18 @@
 
 import React, { useState, useEffect, useMemo } from 'react';
 import Image from 'next/image';
+import Link from 'next/link';
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { type Class, type Student, type Session, type AttendanceRecord } from '@/lib/data';
+import { type Class, type Session, type AttendanceRecord } from '@/lib/data';
 import { BookOpen, UsersRound, QrCode, Percent, ArrowRight, CheckCircle } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { useUser, useCollection, useMemoFirebase, addDocumentNonBlocking, updateDocumentNonBlocking } from '@/firebase';
 import { useRouter } from 'next/navigation';
-import { collection, query, where, doc, getDocs, serverTimestamp, updateDoc } from 'firebase/firestore';
+import { collection, query, where, doc } from 'firebase/firestore';
 
 export default function TeacherDashboardPage() {
   const { user, isUserLoading, firestore } = useUser();
@@ -60,17 +61,10 @@ export default function TeacherDashboardPage() {
 
   const activeSessionAttendanceQuery = useMemoFirebase(() => {
     if (!activeSession || !firestore) return null;
-    return collection(firestore, `attendance`);
-    // This is not efficient, we should query by sessionId
-    // return query(collection(firestore, `attendance`), where('sessionId', '==', activeSession.id));
+    return query(collection(firestore, `attendance`), where('sessionId', '==', activeSession.id));
   }, [activeSession, firestore]);
 
-  const { data: presentStudentsData, isLoading: isLoadingAttendance } = useCollection<AttendanceRecord>(activeSessionAttendanceQuery);
-  const presentStudents = useMemo(() => {
-    if(!presentStudentsData || !activeSession) return [];
-    return presentStudentsData.filter(r => r.sessionId === activeSession.id);
-  }, [presentStudentsData, activeSession]);
-
+  const { data: presentStudents, isLoading: isLoadingAttendance } = useCollection<AttendanceRecord>(activeSessionAttendanceQuery);
 
   const totalStudentsInClass = useMemo(() => {
     if (!activeSession || !teacherClasses) return 0;
@@ -95,8 +89,7 @@ export default function TeacherDashboardPage() {
         active: true,
       };
 
-      const sessionRef = await addDocumentNonBlocking(collection(firestore, 'sessions'), { ...sessionData, teacherId });
-      // The session is now created. The useEffect will pick it up.
+      await addDocumentNonBlocking(collection(firestore, 'sessions'), { ...sessionData, teacherId });
     }
   };
 
@@ -109,7 +102,7 @@ export default function TeacherDashboardPage() {
     setSelectedClass(null);
   };
   
-  const attendanceRate = totalStudentsInClass > 0 ? Math.round((presentStudents.length / totalStudentsInClass) * 100) : 0;
+  const attendanceRate = totalStudentsInClass > 0 && presentStudents ? Math.round((presentStudents.length / totalStudentsInClass) * 100) : 0;
   
   if (isUserLoading || !user) {
     return <div className="flex h-screen items-center justify-center">Loading...</div>;
@@ -123,7 +116,7 @@ export default function TeacherDashboardPage() {
         <p className="text-muted-foreground">Welcome back, {teacherName}. Here's your overview.</p>
       </header>
 
-      <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
         <Card className="shadow-md">
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
             <CardTitle className="text-sm font-medium">Total Classes</CardTitle>
@@ -173,7 +166,7 @@ export default function TeacherDashboardPage() {
                   <div className="space-y-2">
                     <div className="flex justify-between items-baseline">
                       <p className="text-sm text-muted-foreground">Students Present</p>
-                      <p className="text-xl font-bold">{presentStudents.length} / {totalStudentsInClass}</p>
+                      <p className="text-xl font-bold">{presentStudents?.length || 0} / {totalStudentsInClass}</p>
                     </div>
                     <Progress value={attendanceRate} />
                   </div>
@@ -234,9 +227,11 @@ export default function TeacherDashboardPage() {
             </Table>
           </CardContent>
           <CardFooter>
-            <Button variant="outline" className="w-full">
-              Manage All Classes <ArrowRight className="ml-2 h-4 w-4" />
-            </Button>
+             <Button variant="outline" className="w-full" asChild>
+                <Link href="/teacher/classes">
+                  Manage All Classes <ArrowRight className="ml-2 h-4 w-4" />
+                </Link>
+              </Button>
           </CardFooter>
         </Card>
       </div>

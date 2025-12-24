@@ -12,7 +12,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useAuth } from "@/firebase";
-import { CreditCard, LogOut, Settings, User } from "lucide-react";
+import { LogOut, Settings, User } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 
@@ -21,17 +21,19 @@ interface UserNavProps {
   email: string;
   avatarUrl: string;
   avatarFallback: string;
+  userType: 'student' | 'teacher';
 }
 
-export function UserNav({ name, email, avatarUrl, avatarFallback }: UserNavProps) {
+export function UserNav({ name, email, avatarUrl, avatarFallback, userType }: UserNavProps) {
   const auth = useAuth();
   const router = useRouter();
 
   const handleLogout = async () => {
     await auth.signOut();
-    // Redirect to home or login page after logout
     router.push('/');
   };
+
+  const profileUrl = `/${userType}/settings`;
 
 
   return (
@@ -55,17 +57,17 @@ export function UserNav({ name, email, avatarUrl, avatarFallback }: UserNavProps
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
         <DropdownMenuGroup>
-          <DropdownMenuItem>
-            <User className="mr-2 h-4 w-4" />
-            <span>Profile</span>
+          <DropdownMenuItem asChild>
+            <Link href={profileUrl}>
+              <User className="mr-2 h-4 w-4" />
+              <span>Profile</span>
+            </Link>
           </DropdownMenuItem>
-          <DropdownMenuItem>
-            <CreditCard className="mr-2 h-4 w-4" />
-            <span>Billing</span>
-          </DropdownMenuItem>
-          <DropdownMenuItem>
-            <Settings className="mr-2 h-4 w-4" />
-            <span>Settings</span>
+          <DropdownMenuItem asChild>
+            <Link href={profileUrl}>
+              <Settings className="mr-2 h-4 w-4" />
+              <span>Settings</span>
+            </Link>
           </DropdownMenuItem>
         </DropdownMenuGroup>
         <DropdownMenuSeparator />

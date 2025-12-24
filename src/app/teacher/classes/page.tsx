@@ -1,0 +1,287 @@
+
+"use client";
+
+import React, { useState, useMemo, useEffect } from 'react';
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger, DialogFooter, DialogClose } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { useToast } from "@/hooks/use-toast";
+import { useUser, useCollection, useMemoFirebase, addDocumentNonBlocking, deleteDocumentNonBlocking, updateDocumentNonBlocking } from '@/firebase';
+import { collection, query, where, doc, getDocs } from 'firebase/firestore';
+import { type Class, type Student } from '@/lib/data';
+import { PlusCircle, Trash2, UserPlus, X } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { Badge } from '@/components/ui/badge';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog"
+
+
+export default function ManageClassesPage() {
+  const { user, isUserLoading, firestore } = useUser();
+  const router = useRouter();
+  const { toast } = useToast();
+
+  const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false);
+  const [isAddStudentDialogOpen, setIsAddStudentDialogOpen] = useState(false);
+  const [selectedClass, setSelectedClass] = useState<Class | null>(null);
+  const [newClassName, setNewClassName] = useState('');
+  const [newClassSchedule, setNewClassSchedule] = useState('');
+  const [studentEmailToAdd, setStudentEmailToAdd] = useState('');
+
+  useEffect(() => {
+    if (!isUserLoading && !user) {
+      router.push('/teacher/login');
+    }
+  }, [user, isUserLoading, router]);
+
+  const teacherId = useMemo(() => user?.uid, [user]);
+
+  const teacherClassesQuery = useMemoFirebase(() => {
+    if (!teacherId || !firestore) return null;
+    return query(collection(firestore, 'classes'), where('teacherId', '==', teacherId));
+  }, [teacherId, firestore]);
+  const { data: teacherClasses, isLoading: isLoadingClasses } = useCollection<Class>(teacherClassesQuery);
+
+  const handleCreateClass = async () => {
+    if (!newClassName || !newClassSchedule || !firestore || !teacherId) {
+      toast({
+        variant: "destructive",
+        title: "Missing Information",
+        description: "Please provide a class name and schedule.",
+      });
+      return;
+    }
+
+    const newClass: Omit<Class, 'id'> = {
+      name: newClassName,
+      schedule: newClassSchedule,
+      teacherId: teacherId,
+      studentIds: [],
+    };
+
+    await addDocumentNonBlocking(collection(firestore, 'classes'), newClass);
+    toast({
+      title: "Class Created",
+      description: `"${newClassName}" has been successfully created.`,
+    });
+    setNewClassName('');
+    setNewClassSchedule('');
+    setIsCreateDialogOpen(false);
+  };
+  
+  const handleDeleteClass = async (classId: string) => {
+    if (!firestore) return;
+    await deleteDocumentNonBlocking(doc(firestore, 'classes', classId));
+    toast({
+        title: "Class Deleted",
+        description: "The class has been successfully deleted.",
+    });
+  };
+
+  const handleOpenAddStudentDialog = (cls: Class) => {
+    setSelectedClass(cls);
+    setIsAddStudentDialogOpen(true);
+  };
+
+  const handleAddStudent = async () => {
+    if (!studentEmailToAdd || !selectedClass || !firestore) {
+        toast({
+            variant: "destructive",
+            title: "Email required",
+            description: "Please enter a student's email.",
+        });
+        return;
+    }
+
+    try {
+        const studentsRef = collection(firestore, 'students');
+        const q = query(studentsRef, where('email', '==', studentEmailToAdd));
+        const querySnapshot = await getDocs(q);
+
+        if (querySnapshot.empty) {
+            toast({
+                variant: "destructive",
+                title: "Student not found",
+                description: `No student with email ${studentEmailToAdd} found.`,
+            });
+            return;
+        }
+
+        const studentDoc = querySnapshot.docs[0];
+        const studentId = studentDoc.id;
+        const classRef = doc(firestore, 'classes', selectedClass.id);
+
+        if (selectedClass.studentIds.includes(studentId)) {
+            toast({
+                variant: "default",
+                title: "Already Enrolled",
+                description: "This student is already in the class.",
+            });
+            return;
+        }
+        
+        const updatedStudentIds = [...selectedClass.studentIds, studentId];
+        await updateDocumentNonBlocking(classRef, { studentIds: updatedStudentIds });
+
+        toast({
+            title: "Student Added",
+            description: `Successfully added student to "${selectedClass.name}".`,
+        });
+        setStudentEmailToAdd('');
+        setIsAddStudentDialogOpen(false);
+        setSelectedClass(null);
+
+    } catch (error) {
+        toast({
+            variant: "destructive",
+            title: "Error adding student",
+            description: "An unexpected error occurred. Please try again.",
+        });
+        console.error("Error adding student:", error);
+    }
+  };
+
+  if (isUserLoading || !user) {
+    return <div className="flex h-full items-center justify-center">Loading...</div>;
+  }
+
+  return (
+    <div className="container mx-auto py-8">
+      <div className="flex justify-between items-center mb-8">
+        <div>
+            <h1 className="text-3xl font-bold font-headline">Manage Classes</h1>
+            <p className="text-muted-foreground">Create, update, and manage your classes.</p>
+        </div>
+        <Dialog open={isCreateDialogOpen} onOpenChange={setIsCreateDialogOpen}>
+          <DialogTrigger asChild>
+            <Button>
+              <PlusCircle className="mr-2 h-4 w-4" /> Create New Class
+            </Button>
+          </DialogTrigger>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Create a New Class</DialogTitle>
+              <DialogDescription>
+                Fill in the details below to add a new class to your schedule.
+              </DialogDescription>
+            </DialogHeader>
+            <div className="grid gap-4 py-4">
+              <div className="grid grid-cols-4 items-center gap-4">
+                <Label htmlFor="name" className="text-right">Name</Label>
+                <Input id="name" value={newClassName} onChange={(e) => setNewClassName(e.target.value)} className="col-span-3" placeholder="e.g. Introduction to AI" />
+              </div>
+              <div className="grid grid-cols-4 items-center gap-4">
+                <Label htmlFor="schedule" className="text-right">Schedule</Label>
+                <Input id="schedule" value={newClassSchedule} onChange={(e) => setNewClassSchedule(e.target.value)} className="col-span-3" placeholder="e.g. Mon, Wed 11:00 AM" />
+              </div>
+            </div>
+            <DialogFooter>
+              <DialogClose asChild>
+                <Button variant="outline">Cancel</Button>
+              </DialogClose>
+              <Button onClick={handleCreateClass}>Create Class</Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      </div>
+
+      <Card className="shadow-lg">
+        <CardHeader>
+          <CardTitle>Your Class List</CardTitle>
+          <CardDescription>A list of all the classes you are currently teaching.</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Class Name</TableHead>
+                <TableHead>Schedule</TableHead>
+                <TableHead>Enrolled Students</TableHead>
+                <TableHead className="text-right">Actions</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {isLoadingClasses ? (
+                <TableRow><TableCell colSpan={4} className="text-center">Loading classes...</TableCell></TableRow>
+              ) : teacherClasses && teacherClasses.length > 0 ? (
+                teacherClasses.map((cls) => (
+                  <TableRow key={cls.id}>
+                    <TableCell className="font-medium">{cls.name}</TableCell>
+                    <TableCell>{cls.schedule}</TableCell>
+                    <TableCell>
+                      <Badge variant="secondary">{cls.studentIds.length} Students</Badge>
+                    </TableCell>
+                    <TableCell className="text-right space-x-2">
+                       <Button variant="outline" size="sm" onClick={() => handleOpenAddStudentDialog(cls)}>
+                        <UserPlus className="h-4 w-4" />
+                      </Button>
+                      <AlertDialog>
+                        <AlertDialogTrigger asChild>
+                            <Button variant="destructive" size="sm">
+                                <Trash2 className="h-4 w-4" />
+                            </Button>
+                        </AlertDialogTrigger>
+                        <AlertDialogContent>
+                            <AlertDialogHeader>
+                            <AlertDialogTitle>Are you sure?</AlertDialogTitle>
+                            <AlertDialogDescription>
+                                This action cannot be undone. This will permanently delete the class
+                                and all associated data.
+                            </AlertDialogDescription>
+                            </AlertDialogHeader>
+                            <AlertDialogFooter>
+                            <AlertDialogCancel>Cancel</AlertDialogCancel>
+                            <AlertDialogAction onClick={() => handleDeleteClass(cls.id)}>
+                                Delete
+                            </AlertDialogAction>
+                            </AlertDialogFooter>
+                        </AlertDialogContent>
+                      </AlertDialog>
+                    </TableCell>
+                  </TableRow>
+                ))
+              ) : (
+                <TableRow><TableCell colSpan={4} className="text-center h-24">You haven't created any classes yet.</TableCell></TableRow>
+              )}
+            </TableBody>
+          </Table>
+        </CardContent>
+      </Card>
+      
+      {/* Add Student Dialog */}
+      <Dialog open={isAddStudentDialogOpen} onOpenChange={setIsAddStudentDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Add Student to "{selectedClass?.name}"</DialogTitle>
+            <DialogDescription>
+              Enter the student's email address to enroll them in this class.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-4 py-4">
+            <div className="grid grid-cols-4 items-center gap-4">
+              <Label htmlFor="student-email" className="text-right">Student Email</Label>
+              <Input id="student-email" value={studentEmailToAdd} onChange={(e) => setStudentEmailToAdd(e.target.value)} className="col-span-3" placeholder="student@example.com" />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setIsAddStudentDialogOpen(false)}>Cancel</Button>
+            <Button onClick={handleAddStudent}>Add Student</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+    </div>
+  );
+}
