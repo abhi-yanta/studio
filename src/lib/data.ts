@@ -1,15 +1,17 @@
 export type Student = {
   id: string;
-  name: string;
+  firstName: string;
+  lastName: string;
   email: string;
-  avatarUrl: string;
+  studentId: string;
 };
 
 export type Teacher = {
   id: string;
-  name: string;
+  firstName: string;
+  lastName: string;
   email: string;
-  avatarUrl: string;
+  teacherId: string;
 };
 
 export type Class = {
@@ -21,6 +23,7 @@ export type Class = {
 };
 
 export type AttendanceRecord = {
+  id?: string;
   classId: string;
   studentId: string;
   sessionId: string;
@@ -31,24 +34,26 @@ export type AttendanceRecord = {
 export type Session = {
     id: string;
     classId: string;
+    teacherId: string;
     startTime: number;
     endTime: number | null;
     active: boolean;
 };
 
 export const MOCK_STUDENTS: Student[] = [
-  { id: "s1", name: "Alice Johnson", email: "alice@example.com", avatarUrl: "https://picsum.photos/seed/s1/100/100" },
-  { id: "s2", name: "Bob Williams", email: "bob@example.com", avatarUrl: "https://picsum.photos/seed/s2/100/100" },
-  { id: "s3", name: "Charlie Brown", email: "charlie@example.com", avatarUrl: "https://picsum.photos/seed/s3/100/100" },
-  { id: "s4", name: "Diana Miller", email: "diana@example.com", avatarUrl: "https://picsum.photos/seed/s4/100/100" },
-  { id: "s5", name: "Ethan Garcia", email: "ethan@example.com", avatarUrl: "https://picsum.photos/seed/s5/100/100" },
+  { id: "s1", firstName: "Alice", lastName: "Johnson", email: "alice@example.com", studentId: "SID001" },
+  { id: "s2", firstName: "Bob", lastName: "Williams", email: "bob@example.com", studentId: "SID002" },
+  { id: "s3", firstName: "Charlie", lastName: "Brown", email: "charlie@example.com", studentId: "SID003" },
+  { id: "s4", firstName: "Diana", lastName: "Miller", email: "diana@example.com", studentId: "SID004" },
+  { id: "s5", firstName: "Ethan", lastName: "Garcia", email: "ethan@example.com", studentId: "SID005" },
 ];
 
 export const MOCK_TEACHER: Teacher = {
   id: "t1",
-  name: "Dr. Evelyn Reed",
+  firstName: "Evelyn",
+  lastName: "Reed",
   email: "e.reed@university.edu",
-  avatarUrl: "https://picsum.photos/seed/t1/100/100",
+  teacherId: "TID001",
 };
 
 export const MOCK_CLASSES: Class[] = [
@@ -76,11 +81,11 @@ export const MOCK_CLASSES: Class[] = [
 ];
 
 export const MOCK_ATTENDANCE: AttendanceRecord[] = [
-  { classId: "c1", studentId: "s1", sessionId: 'session1', scanTime: Date.now(), status: "Present" },
-  { classId: "c1", studentId: "s1", sessionId: 'session2', scanTime: Date.now() - 2 * 24 * 60 * 60 * 1000, status: "Present" },
-  { classId: "c2", studentId: "s1", sessionId: 'session3', scanTime: Date.now() - 1 * 24 * 60 * 60 * 1000, status: "Absent" },
-  { classId: "c3", studentId: "s1", sessionId: 'session4', scanTime: Date.now() - 3 * 24 * 60 * 60 * 1000, status: "Present" },
-  { classId: "c1", studentId: "s1", sessionId: 'session5', scanTime: Date.now() - 7 * 24 * 60 * 60 * 1000, status: "Present" },
-  { classId: "c1", studentId: "s1", sessionId: 'session6', scanTime: Date.now() - 6 * 24 * 60 * 60 * 1000, status: "Present" },
-  { classId: "c2", studentId: "s1", sessionId: 'session7', scanTime: Date.now() - 8 * 24 * 60 * 60 * 1000, status: "Present" },
+  { id: 'att1', classId: "c1", studentId: "s1", sessionId: 'session1', scanTime: Date.now(), status: "Present" },
+  { id: 'att2', classId: "c1", studentId: "s1", sessionId: 'session2', scanTime: Date.now() - 2 * 24 * 60 * 60 * 1000, status: "Present" },
+  { id: 'att3', classId: "c2", studentId: "s1", sessionId: 'session3', scanTime: Date.now() - 1 * 24 * 60 * 60 * 1000, status: "Absent" },
+  { id: 'att4', classId: "c3", studentId: "s1", sessionId: 'session4', scanTime: Date.now() - 3 * 24 * 60 * 60 * 1000, status: "Present" },
+  { id: 'att5', classId: "c1", studentId: "s1", sessionId: 'session5', scanTime: Date.now() - 7 * 24 * 60 * 60 * 1000, status: "Present" },
+  { id: 'att6', classId: "c1", studentId: "s1", sessionId: 'session6', scanTime: Date.now() - 6 * 24 * 60 * 60 * 1000, status: "Present" },
+  { id: 'att7', classId: "c2", studentId: "s1", sessionId: 'session7', scanTime: Date.now() - 8 * 24 * 60 * 60 * 1000, status: "Present" },
 ];

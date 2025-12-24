@@ -61,10 +61,17 @@ export default function StudentSettingsPage() {
         firstName: studentData.firstName,
         lastName: studentData.lastName,
         email: studentData.email,
-        studentId: (studentData as any).studentId,
+        studentId: studentData.studentId,
+      });
+    } else if (user) {
+      // Fallback if firestore data is not there yet
+      form.reset({
+        email: user.email || '',
+        firstName: user.displayName?.split(' ')[0] || '',
+        lastName: user.displayName?.split(' ')[1] || '',
       });
     }
-  }, [studentData, form]);
+  }, [studentData, user, form]);
 
   const onSubmit = async (data: ProfileFormValues) => {
     setIsSubmitting(true);
@@ -80,7 +87,7 @@ export default function StudentSettingsPage() {
 
     try {
       // Update Firestore document
-      await updateDocumentNonBlocking(studentRef, {
+      updateDocumentNonBlocking(studentRef, {
         firstName: data.firstName,
         lastName: data.lastName,
       });
@@ -107,8 +114,24 @@ export default function StudentSettingsPage() {
     }
   };
   
-  if (isUserLoading || isLoadingStudentData || !user) {
-      return <div className="flex h-full items-center justify-center">Loading settings...</div>;
+  if (isUserLoading || isLoadingStudentData) {
+      return (
+        <div className="container mx-auto py-8">
+            <div className="mb-8">
+                <h1 className="text-3xl font-bold font-headline">Settings</h1>
+                <p className="text-muted-foreground">Manage your account and profile information.</p>
+            </div>
+            <Card className="max-w-2xl mx-auto shadow-lg">
+                <CardHeader>
+                    <CardTitle>Your Profile</CardTitle>
+                    <CardDescription>Loading your information...</CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-4 pt-6 text-center">
+                   <Loader2 className="h-8 w-8 animate-spin text-muted-foreground mx-auto" />
+                </CardContent>
+            </Card>
+        </div>
+      )
   }
 
   return (

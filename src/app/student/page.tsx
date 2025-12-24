@@ -41,50 +41,30 @@ export default function StudentDashboardPage() {
 
   const { data: studentClasses, isLoading: isLoadingClasses } = useCollection<Class>(studentClassesQuery);
   
-  const attendanceQuery = useMemoFirebase(() => {
+  const attendanceRecordsQuery = useMemoFirebase(() => {
     if (!studentId || !firestore) return null;
-    // This is not ideal as it queries all attendance.
-    // A better approach for large datasets would be to query per class or a limited time range.
-    // For this app, we will query all and filter client side.
-    const allAttendance: any = [];
-    if (!studentClasses) return null;
-
-    const attendanceRefs = studentClasses?.map(c => collection(firestore, 'sessions'))
-      .flatMap(cr => getDocs(query(cr)).then(snap => snap.docs.map(d => collection(firestore, `sessions/${d.id}/attendance`))))
-    
-    // This is getting complicated. Let's simplify.
-    // We can't easily query subcollections across all sessions for a student.
-    // Let's denormalize attendance data.
-    // Or... let's just query all sessions and then all attendance for those sessions.
-    // This is still inefficient.
-
-    // Let's create a top-level attendance collection for simplicity.
-    // It's not in backend.json, but it's the simplest way to get this working.
-    // New path: /attendance/{attendanceId}
-    // with studentId, classId fields.
     return query(collection(firestore, 'attendance'), where('studentId', '==', studentId));
+  }, [studentId, firestore]);
 
-  }, [studentId, firestore, studentClasses]);
-
-    // Let's adjust backend.json in thought, and then update the query.
-    // new path: `/attendance/{attendanceId}` with schema `AttendanceRecord`.
-    // It will have `studentId` and `classId` for querying.
-    const attendanceRecordsQuery = useMemoFirebase(() => {
-        if (!studentId || !firestore) return null;
-        return query(collection(firestore, 'attendance'), where('studentId', '==', studentId));
-    }, [studentId, firestore]);
-    const { data: attendance, isLoading: isLoadingAttendance } = useCollection<AttendanceRecord>(attendanceRecordsQuery);
+  const { data: attendance, isLoading: isLoadingAttendance } = useCollection<AttendanceRecord>(attendanceRecordsQuery);
 
 
   // fetch all classes to map attendance records to class names
   useEffect(() => {
-    if (!firestore) return;
-    const fetchClasses = async () => {
-        const classSnap = await getDocs(collection(firestore, 'classes'));
-        setAllClasses(classSnap.docs.map(d => ({...d.data(), id: d.id} as Class)));
+    if (!firestore || !studentClasses) return;
+    const fetchAllClasses = async () => {
+        // We only need all classes if we want to show class names for attendance records
+        // for classes the student might no longer be enrolled in.
+        // For now, let's just use the student's current classes.
+        if (studentClasses) {
+            setAllClasses(studentClasses);
+        } else {
+             const classSnap = await getDocs(collection(firestore, 'classes'));
+             setAllClasses(classSnap.docs.map(d => ({...d.data(), id: d.id} as Class)));
+        }
     }
-    fetchClasses();
-  }, [firestore]);
+    fetchAllClasses();
+  }, [firestore, studentClasses]);
 
 
   const handleScan = async (scannedData: string) => {
@@ -106,7 +86,7 @@ export default function StudentDashboardPage() {
             status: 'Present',
         };
         
-        await setDoc(attendanceRef, attendanceData);
+        setDocumentNonBlocking(attendanceRef, attendanceData, {});
 
         setIsScanning(false);
         setScanSuccess(true);
@@ -131,9 +111,16 @@ export default function StudentDashboardPage() {
   };
 
   const simulateScan = () => {
-    // Find an active session for one of the student's classes
     if (!firestore || !studentClasses) return;
     const findActiveSession = async () => {
+        if (!studentClasses || studentClasses.length === 0) {
+             toast({
+                variant: 'destructive',
+                title: 'Not Enrolled',
+                description: 'You are not enrolled in any classes.',
+            });
+            return;
+        }
         const q = query(collection(firestore, 'sessions'), where('classId', 'in', studentClasses.map(c => c.id)), where('active', '==', true));
         const sessionSnap = await getDocs(q);
         if (sessionSnap.empty) {
@@ -154,10 +141,15 @@ export default function StudentDashboardPage() {
 
   const attendanceByClass = useMemo(() => {
     if (!studentClasses || !attendance) return [];
+    
+    // We need total number of sessions for each class to calculate percentage accurately.
+    // This is not easily available without another query.
+    // For now, let's calculate based on recorded attendance. This is not a true percentage
+    // of all time attendance, but percentage of recorded sessions student was present for.
     return studentClasses.map(c => {
         const records = attendance.filter(a => a.classId === c.id);
         const present = records.filter(r => r.status === 'Present').length;
-        const total = records.length; // This is not total sessions, but total records. Should be improved.
+        const total = records.length; 
         const percentage = total > 0 ? (present / total) * 100 : 0;
         return { name: c.name, present, total, percentage };
     });
@@ -257,10 +249,10 @@ export default function StudentDashboardPage() {
                 </TableHeader>
                 <TableBody>
                   {isLoadingAttendance && <TableRow><TableCell colSpan={3}>Loading attendance...</TableCell></TableRow>}
-                  {attendance && attendance.slice(0, 5).map((record, index) => {
+                  {attendance && attendance.slice(0, 5).map((record) => {
                     const className = allClasses.find(c => c.id === record.classId)?.name || 'Unknown Class';
                     return (
-                      <TableRow key={index}>
+                      <TableRow key={record.id}>
                         <TableCell className="font-medium">{className}</TableCell>
                         <TableCell>{new Date(record.scanTime).toLocaleDateString()}</TableCell>
                         <TableCell className="text-right">
@@ -272,6 +264,7 @@ export default function StudentDashboardPage() {
                       </TableRow>
                     );
                   })}
+                   {attendance?.length === 0 && !isLoadingAttendance && <TableRow><TableCell colSpan={3} className="h-24 text-center">No attendance records yet.</TableCell></TableRow>}
                 </TableBody>
               </Table>
             </CardContent>
@@ -313,6 +306,7 @@ export default function StudentDashboardPage() {
                     <Badge variant="outline">Enrolled</Badge>
                   </li>
                 ))}
+                 {studentClasses?.length === 0 && !isLoadingClasses && <p className="text-sm text-muted-foreground text-center py-4">You are not enrolled in any classes.</p>}
               </ul>
             </CardContent>
           </Card>
