@@ -10,9 +10,9 @@ import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useToast } from "@/hooks/use-toast";
 import { useUser, useCollection, useMemoFirebase, addDocumentNonBlocking, deleteDocumentNonBlocking, updateDocumentNonBlocking } from '@/firebase';
-import { collection, query, where, doc, getDocs } from 'firebase/firestore';
+import { collection, query, where, doc, getDocs, writeBatch } from 'firebase/firestore';
 import { type Class, type Student } from '@/lib/data';
-import { PlusCircle, Trash2, UserPlus, X } from 'lucide-react';
+import { PlusCircle, Trash2, UserPlus } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { Badge } from '@/components/ui/badge';
 import {
@@ -54,7 +54,7 @@ export default function ManageClassesPage() {
   }, [teacherId, firestore]);
   const { data: teacherClasses, isLoading: isLoadingClasses } = useCollection<Class>(teacherClassesQuery);
 
-  const handleCreateClass = async () => {
+  const handleCreateClass = () => {
     if (!newClassName || !newClassSchedule || !firestore || !teacherId) {
       toast({
         variant: "destructive",
@@ -71,7 +71,7 @@ export default function ManageClassesPage() {
       studentIds: [],
     };
 
-    await addDocumentNonBlocking(collection(firestore, 'classes'), newClass);
+    addDocumentNonBlocking(collection(firestore, 'classes'), newClass);
     toast({
       title: "Class Created",
       description: `"${newClassName}" has been successfully created.`,
@@ -83,11 +83,44 @@ export default function ManageClassesPage() {
   
   const handleDeleteClass = async (classId: string) => {
     if (!firestore) return;
-    await deleteDocumentNonBlocking(doc(firestore, 'classes', classId));
-    toast({
-        title: "Class Deleted",
-        description: "The class has been successfully deleted.",
-    });
+     try {
+        const batch = writeBatch(firestore);
+        
+        // Delete the class document
+        const classRef = doc(firestore, 'classes', classId);
+        batch.delete(classRef);
+
+        // Find and delete associated sessions and their attendance records
+        const sessionsQuery = query(collection(firestore, 'sessions'), where('classId', '==', classId));
+        const sessionsSnapshot = await getDocs(sessionsQuery);
+        
+        for (const sessionDoc of sessionsSnapshot.docs) {
+            const sessionRef = doc(firestore, 'sessions', sessionDoc.id);
+            
+            // Find and delete attendance records for the session
+            const attendanceQuery = query(collection(firestore, 'attendance'), where('sessionId', '==', sessionDoc.id));
+            const attendanceSnapshot = await getDocs(attendanceQuery);
+            attendanceSnapshot.forEach(attDoc => {
+                batch.delete(doc(firestore, 'attendance', attDoc.id));
+            });
+            
+            batch.delete(sessionRef);
+        }
+        
+        await batch.commit();
+
+        toast({
+            title: "Class Deleted",
+            description: "The class and all its related data have been successfully deleted.",
+        });
+    } catch (error) {
+        console.error("Error deleting class:", error);
+        toast({
+            variant: "destructive",
+            title: "Deletion Failed",
+            description: "An error occurred while deleting the class.",
+        });
+    }
   };
 
   const handleOpenAddStudentDialog = (cls: Class) => {

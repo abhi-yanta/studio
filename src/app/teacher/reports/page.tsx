@@ -9,7 +9,7 @@ import { collection, query, where, getDocs } from 'firebase/firestore';
 import { type Class, type Student, type AttendanceRecord, type Session } from '@/lib/data';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Badge } from '@/components/ui/badge';
-import { BarChart, Calendar, CheckCircle2, XCircle } from 'lucide-react';
+import { BarChart, CheckCircle2, XCircle } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { Bar, CartesianGrid, XAxis, YAxis, ResponsiveContainer, BarChart as RechartsBarChart } from 'recharts';
 import { ChartContainer, ChartTooltip, ChartTooltipContent } from '@/components/ui/chart';
@@ -53,28 +53,34 @@ export default function ReportsPage() {
                     const chunkIds = allStudentIds.slice(i, i + 30);
                     const studentsQuery = query(collection(firestore, 'students'), where('id', 'in', chunkIds));
                     const studentSnap = await getDocs(studentsQuery);
-                    studentChunks.push(...studentSnap.docs.map(d => d.data() as Student));
+                    studentChunks.push(...studentSnap.docs.map(d => ({...d.data(), id: d.id } as Student)));
                 }
                 setStudents(studentChunks);
             }
 
-            // 2. Fetch all sessions for these classes
-            const sessionsQuery = query(collection(firestore, 'sessions'), where('classId', 'in', classIds));
-            const sessionsSnap = await getDocs(sessionsQuery);
-            const fetchedSessions = sessionsSnap.docs.map(d => ({ ...d.data(), id: d.id } as Session));
-            setSessions(fetchedSessions);
-
-            // 3. Fetch all attendance records for these sessions
-            const sessionIds = fetchedSessions.map(s => s.id);
-             if (sessionIds.length > 0) {
-                const attendanceChunks: AttendanceRecord[] = [];
-                for (let i = 0; i < sessionIds.length; i += 30) {
-                    const chunkIds = sessionIds.slice(i, i + 30);
-                    const attendanceQuery = query(collection(firestore, 'attendance'), where('sessionId', 'in', chunkIds));
-                    const attendanceSnap = await getDocs(attendanceQuery);
-                    attendanceChunks.push(...attendanceSnap.docs.map(d => d.data() as AttendanceRecord));
+            // 2. Fetch all sessions for these classes in chunks
+            if (classIds.length > 0) {
+                const sessionChunks: Session[] = [];
+                 for (let i = 0; i < classIds.length; i += 30) {
+                    const chunkIds = classIds.slice(i, i + 30);
+                    const sessionsQuery = query(collection(firestore, 'sessions'), where('classId', 'in', chunkIds));
+                    const sessionsSnap = await getDocs(sessionsQuery);
+                    sessionChunks.push(...sessionsSnap.docs.map(d => ({ ...d.data(), id: d.id } as Session)));
                 }
-                setAttendanceRecords(attendanceChunks);
+                setSessions(sessionChunks);
+
+                // 3. Fetch all attendance records for these sessions
+                const sessionIds = sessionChunks.map(s => s.id);
+                 if (sessionIds.length > 0) {
+                    const attendanceChunks: AttendanceRecord[] = [];
+                    for (let i = 0; i < sessionIds.length; i += 30) {
+                        const chunkIds = sessionIds.slice(i, i + 30);
+                        const attendanceQuery = query(collection(firestore, 'attendance'), where('sessionId', 'in', chunkIds));
+                        const attendanceSnap = await getDocs(attendanceQuery);
+                        attendanceChunks.push(...attendanceSnap.docs.map(d => ({...d.data(), id: d.id} as AttendanceRecord)));
+                    }
+                    setAttendanceRecords(attendanceChunks);
+                }
             }
         };
 
@@ -167,12 +173,12 @@ export default function ReportsPage() {
                         </TableHeader>
                         <TableBody>
                             {filteredRecords.length > 0 ? (
-                                filteredRecords.sort((a,b) => b.scanTime - a.scanTime).map((record, index) => {
+                                filteredRecords.sort((a,b) => b.scanTime - a.scanTime).map((record) => {
                                     const student = students.find(s => s.id === record.studentId);
                                     const className = teacherClasses?.find(c => c.id === record.classId)?.name || 'Unknown Class';
                                     const sessionDate = sessions.find(s => s.id === record.sessionId)?.startTime;
                                     return (
-                                        <TableRow key={index}>
+                                        <TableRow key={record.id}>
                                             <TableCell className="font-medium">{student ? `${student.firstName} ${student.lastName}` : 'Unknown Student'}</TableCell>
                                             <TableCell>{className}</TableCell>
                                             <TableCell>{sessionDate ? format(new Date(sessionDate), 'PPP') : 'Unknown Date'}</TableCell>

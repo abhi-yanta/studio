@@ -1,3 +1,4 @@
+
 "use client";
 
 import React, { useState, useEffect, useMemo } from 'react';
@@ -14,7 +15,7 @@ import { Bar, CartesianGrid, XAxis, YAxis, ResponsiveContainer, BarChart as Rech
 import { ChartContainer, ChartTooltip, ChartTooltipContent } from '@/components/ui/chart';
 import { useUser, useCollection, useMemoFirebase, setDocumentNonBlocking } from '@/firebase';
 import { useRouter } from 'next/navigation';
-import { collection, query, where, doc, getDocs, serverTimestamp, setDoc } from 'firebase/firestore';
+import { collection, query, where, doc, getDocs } from 'firebase/firestore';
 
 export default function StudentDashboardPage() {
   const { toast } = useToast();
@@ -51,20 +52,13 @@ export default function StudentDashboardPage() {
 
   // fetch all classes to map attendance records to class names
   useEffect(() => {
-    if (!firestore || !studentClasses) return;
+    if (!firestore) return;
     const fetchAllClasses = async () => {
-        // We only need all classes if we want to show class names for attendance records
-        // for classes the student might no longer be enrolled in.
-        // For now, let's just use the student's current classes.
-        if (studentClasses) {
-            setAllClasses(studentClasses);
-        } else {
-             const classSnap = await getDocs(collection(firestore, 'classes'));
-             setAllClasses(classSnap.docs.map(d => ({...d.data(), id: d.id} as Class)));
-        }
+        const classSnap = await getDocs(collection(firestore, 'classes'));
+        setAllClasses(classSnap.docs.map(d => ({...d.data(), id: d.id} as Class)));
     }
     fetchAllClasses();
-  }, [firestore, studentClasses]);
+  }, [firestore]);
 
 
   const handleScan = async (scannedData: string) => {
@@ -86,7 +80,7 @@ export default function StudentDashboardPage() {
             status: 'Present',
         };
         
-        setDocumentNonBlocking(attendanceRef, attendanceData, {});
+        await setDocumentNonBlocking(attendanceRef, attendanceData, {});
 
         setIsScanning(false);
         setScanSuccess(true);

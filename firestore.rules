@@ -30,11 +30,11 @@ service cloud.firestore {
     }
     
     // Sessions can be read by any authenticated user.
-    // They can be created by a teacher.
+    // They can be created by a teacher for a class they teach.
     // They can be updated (e.g. to end them) by the teacher who created them.
     match /sessions/{sessionId} {
       allow read: if isSignedIn();
-      allow create: if isSignedIn() && request.resource.data.teacherId == request.auth.uid;
+      allow create: if isSignedIn() && get(/databases/$(database)/documents/classes/$(request.resource.data.classId)).data.teacherId == request.auth.uid;
       allow update, delete: if isSignedIn() && resource.data.teacherId == request.auth.uid;
     }
 
