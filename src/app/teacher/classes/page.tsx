@@ -317,4 +317,5 @@ export default function ManageClassesPage() {
 
     </div>
   );
-}
+
+    
