@@ -6,35 +6,13 @@
       "type": "object",
       "description": "Represents a student using the QwickAttend system.",
       "properties": {
-        "id": {
-          "type": "string",
-          "description": "Unique identifier for the Student entity."
-        },
-        "firstName": {
-          "type": "string",
-          "description": "The first name of the student."
-        },
-        "lastName": {
-          "type": "string",
-          "description": "The last name of the student."
-        },
-        "email": {
-          "type": "string",
-          "description": "The email address of the student.",
-          "format": "email"
-        },
-        "studentId": {
-          "type": "string",
-          "description": "The unique identifier assigned to the student by the institution."
-        }
+        "id": { "type": "string", "description": "Unique identifier for the Student entity." },
+        "firstName": { "type": "string", "description": "The first name of the student." },
+        "lastName": { "type": "string", "description": "The last name of the student." },
+        "email": { "type": "string", "description": "The email address of the student.", "format": "email" },
+        "studentId": { "type": "string", "description": "The unique identifier assigned to the student by the institution." }
       },
-      "required": [
-        "id",
-        "firstName",
-        "lastName",
-        "email",
-        "studentId"
-      ]
+      "required": ["id", "firstName", "lastName", "email", "studentId"]
     },
     "Teacher": {
       "$schema": "http://json-schema.org/draft-07/schema#",
@@ -42,98 +20,83 @@
       "type": "object",
       "description": "Represents a teacher using the QwickAttend system.",
       "properties": {
-        "id": {
-          "type": "string",
-          "description": "Unique identifier for the Teacher entity."
-        },
-        "firstName": {
-          "type": "string",
-          "description": "The first name of the teacher."
-        },
-        "lastName": {
-          "type": "string",
-          "description": "The last name of the teacher."
-        },
-        "email": {
-          "type": "string",
-          "description": "The email address of the teacher.",
-          "format": "email"
-        },
-        "teacherId": {
-          "type": "string",
-          "description": "The unique identifier assigned to the teacher by the institution."
-        }
+        "id": { "type": "string", "description": "Unique identifier for the Teacher entity." },
+        "firstName": { "type": "string", "description": "The first name of the teacher." },
+        "lastName": { "type": "string", "description": "The last name of the teacher." },
+        "email": { "type": "string", "description": "The email address of the teacher.", "format": "email" },
+        "teacherId": { "type": "string", "description": "The unique identifier assigned to the teacher by the institution." }
       },
-      "required": [
-        "id",
-        "firstName",
-        "lastName",
-        "email",
-        "teacherId"
-      ]
+      "required": ["id", "firstName", "lastName", "email", "teacherId"]
+    },
+    "Class": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "Class",
+        "type": "object",
+        "description": "Represents a class in the QwickAttend system.",
+        "properties": {
+            "id": { "type": "string", "description": "Unique identifier for the Class entity." },
+            "name": { "type": "string", "description": "The name of the class." },
+            "teacherId": { "type": "string", "description": "The ID of the teacher for the class." },
+            "studentIds": { "type": "array", "items": { "type": "string" }, "description": "List of student IDs enrolled in the class." },
+            "schedule": { "type": "string", "description": "The schedule of the class (e.g., 'Mon, Wed 10:00 AM')." }
+        },
+        "required": ["id", "name", "teacherId", "studentIds", "schedule"]
+    },
+    "Session": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "Session",
+        "type": "object",
+        "description": "Represents an active attendance session for a class.",
+        "properties": {
+            "id": { "type": "string", "description": "Unique identifier for the Session entity." },
+            "classId": { "type": "string", "description": "The ID of the class for this session." },
+            "startTime": { "type": "number", "description": "The start time of the session as a Unix timestamp." },
+            "endTime": { "type": "number", "description": "The end time of the session as a Unix timestamp. Null if active." },
+            "active": { "type": "boolean", "description": "Whether the session is currently active." }
+        },
+        "required": ["id", "classId", "startTime", "active"]
+    },
+    "AttendanceRecord": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "AttendanceRecord",
+        "type": "object",
+        "description": "Represents a single attendance record for a student in a session.",
+        "properties": {
+            "id": { "type": "string", "description": "Unique identifier for the AttendanceRecord entity." },
+            "classId": { "type": "string", "description": "The ID of the class." },
+            "studentId": { "type": "string", "description": "The ID of the student." },
+            "sessionId": { "type": "string", "description": "The ID of the session." },
+            "scanTime": { "type": "number", "description": "The time the attendance was recorded as a Unix timestamp." },
+            "status": { "type": "string", "enum": ["Present", "Absent"], "description": "The attendance status." }
+        },
+        "required": ["id", "classId", "studentId", "sessionId", "scanTime", "status"]
     }
   },
   "auth": {
-    "providers": [
-      "password",
-      "anonymous"
-    ]
+    "providers": ["password", "anonymous"]
   },
   "firestore": {
     "structure": [
       {
         "path": "/students/{studentId}",
-        "definition": {
-          "entityName": "Student",
-          "schema": {
-            "$ref": "#/backend/entities/Student"
-          },
-          "description": "Stores student profile information. Access is restricted to the authenticated student.",
-          "params": [
-            {
-              "name": "studentId",
-              "description": "The unique identifier for the student. It must match the Firebase Auth UID for access control."
-            }
-          ]
-        }
+        "definition": { "schema": { "$ref": "#/entities/Student" }, "description": "Stores student profile information." }
       },
       {
         "path": "/teachers/{teacherId}",
-        "definition": {
-          "entityName": "Teacher",
-          "schema": {
-            "$ref": "#/backend/entities/Teacher"
-          },
-          "description": "Stores teacher profile information. Access is restricted to the authenticated teacher.",
-          "params": [
-            {
-              "name": "teacherId",
-              "description": "The unique identifier for the teacher. It must match the Firebase Auth UID for access control."
-            }
-          ]
-        }
+        "definition": { "schema": { "$ref": "#/entities/Teacher" }, "description": "Stores teacher profile information." }
       },
       {
-        "path": "/students/{studentId}/attendance/{attendanceId}",
-        "definition": {
-          "entityName": "attendance",
-          "schema": {
-            "$ref": "#/backend/entities/Student"
-          },
-          "description": "Stores individual attendance records for a student. Only the student (or authorized teachers in the future) should have access.",
-          "params": [
-            {
-              "name": "studentId",
-              "description": "The unique identifier for the student."
-            },
-            {
-              "name": "attendanceId",
-              "description": "The unique identifier for the attendance record."
-            }
-          ]
-        }
+        "path": "/classes/{classId}",
+        "definition": { "schema": { "$ref": "#/entities/Class" }, "description": "Stores class information." }
+      },
+      {
+        "path": "/sessions/{sessionId}",
+        "definition": { "schema": { "$ref": "#/entities/Session" }, "description": "Stores active and past attendance sessions." }
+      },
+      {
+        "path": "/sessions/{sessionId}/attendance/{attendanceId}",
+        "definition": { "schema": { "$ref": "#/entities/AttendanceRecord" }, "description": "Stores attendance records for a specific session." }
       }
-    ],
-    "reasoning": "This design prioritizes security and scalability for the QwickAttend application. It leverages path-based ownership and denormalization to ensure authorization independence and simplify security rules.\n\n1.  **User Data:** Students and teachers are stored in separate collections (`/students/{studentId}` and `/teachers/{teacherId}`). This segregation allows for distinct security rules tailored to each role. Access to these collections is restricted to the authenticated user (`request.auth.uid == studentId` or `request.auth.uid == teacherId`), ensuring that users can only access their own profiles.\n\n2.  **Attendance Records:** Attendance records are stored as subcollections under each student's document (`/students/{studentId}/attendance/{attendanceId}`). This path-based ownership model makes it straightforward to control access: only the student and authorized teachers (through future role-based access control, which can be implemented on top of this structure) should be able to view the attendance records.\n\n\n**Authorization Independence:** The structure inherently provides authorization independence by relying on path-based ownership. Security rules can directly verify `request.auth.uid` against the wildcards in the path (e.g., `request.auth.uid == studentId`) without needing to `get()` data from other documents.\n\n**QAPs (Rules are not Filters):** The segregation of student and teacher data into separate collections allows for secure `list` operations. Security rules can be written to allow a student to only list their own attendance records, or a teacher to list attendance records for a given class they teach (implementation not shown here, but the structure supports it).\n"
+    ]
   }
 }

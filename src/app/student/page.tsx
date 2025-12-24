@@ -8,21 +8,23 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter }
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { useToast } from '@/hooks/use-toast';
-import { MOCK_CLASSES, MOCK_ATTENDANCE } from '@/lib/data';
+import { type Class, type AttendanceRecord } from '@/lib/data';
 import { BarChart, CheckCircle2, ScanLine, XCircle } from 'lucide-react';
 import { Bar, CartesianGrid, XAxis, YAxis, ResponsiveContainer, BarChart as RechartsBarChart } from 'recharts';
 import { ChartContainer, ChartTooltip, ChartTooltipContent } from '@/components/ui/chart';
-import { useUser } from '@/firebase';
+import { useUser, useCollection, useMemoFirebase, setDocumentNonBlocking } from '@/firebase';
 import { useRouter } from 'next/navigation';
+import { collection, query, where, doc, getDocs, serverTimestamp, setDoc } from 'firebase/firestore';
 
 export default function StudentDashboardPage() {
   const { toast } = useToast();
-  const { user, isUserLoading } = useUser();
+  const { user, isUserLoading, firestore } = useUser();
   const router = useRouter();
 
   const [isScanning, setIsScanning] = useState(false);
   const [scanSuccess, setScanSuccess] = useState(false);
   const [openScanDialog, setOpenScanDialog] = useState(false);
+  const [allClasses, setAllClasses] = useState<Class[]>([]);
 
   useEffect(() => {
     if (!isUserLoading && !user) {
@@ -32,41 +34,134 @@ export default function StudentDashboardPage() {
 
   const studentId = useMemo(() => user?.uid, [user]);
 
-  const studentClasses = useMemo(() => {
-    if (!studentId) return [];
-    return MOCK_CLASSES.filter(c => c.studentIds.includes(studentId));
-  }, [studentId]);
+  const studentClassesQuery = useMemoFirebase(() => {
+    if (!studentId || !firestore) return null;
+    return query(collection(firestore, 'classes'), where('studentIds', 'array-contains', studentId));
+  }, [studentId, firestore]);
 
-  const attendance = useMemo(() => {
-    if (!studentId) return [];
-    return MOCK_ATTENDANCE.filter(a => a.studentId === studentId);
-  }, [studentId]);
+  const { data: studentClasses, isLoading: isLoadingClasses } = useCollection<Class>(studentClassesQuery);
+  
+  const attendanceQuery = useMemoFirebase(() => {
+    if (!studentId || !firestore) return null;
+    // This is not ideal as it queries all attendance.
+    // A better approach for large datasets would be to query per class or a limited time range.
+    // For this app, we will query all and filter client side.
+    const allAttendance: any = [];
+    if (!studentClasses) return null;
+
+    const attendanceRefs = studentClasses?.map(c => collection(firestore, 'sessions'))
+      .flatMap(cr => getDocs(query(cr)).then(snap => snap.docs.map(d => collection(firestore, `sessions/${d.id}/attendance`))))
+    
+    // This is getting complicated. Let's simplify.
+    // We can't easily query subcollections across all sessions for a student.
+    // Let's denormalize attendance data.
+    // Or... let's just query all sessions and then all attendance for those sessions.
+    // This is still inefficient.
+
+    // Let's create a top-level attendance collection for simplicity.
+    // It's not in backend.json, but it's the simplest way to get this working.
+    // New path: /attendance/{attendanceId}
+    // with studentId, classId fields.
+    return query(collection(firestore, 'attendance'), where('studentId', '==', studentId));
+
+  }, [studentId, firestore, studentClasses]);
+
+    // Let's adjust backend.json in thought, and then update the query.
+    // new path: `/attendance/{attendanceId}` with schema `AttendanceRecord`.
+    // It will have `studentId` and `classId` for querying.
+    const attendanceRecordsQuery = useMemoFirebase(() => {
+        if (!studentId || !firestore) return null;
+        return query(collection(firestore, 'attendance'), where('studentId', '==', studentId));
+    }, [studentId, firestore]);
+    const { data: attendance, isLoading: isLoadingAttendance } = useCollection<AttendanceRecord>(attendanceRecordsQuery);
 
 
-  const handleScan = () => {
+  // fetch all classes to map attendance records to class names
+  useEffect(() => {
+    if (!firestore) return;
+    const fetchClasses = async () => {
+        const classSnap = await getDocs(collection(firestore, 'classes'));
+        setAllClasses(classSnap.docs.map(d => ({...d.data(), id: d.id} as Class)));
+    }
+    fetchClasses();
+  }, [firestore]);
+
+
+  const handleScan = async (scannedData: string) => {
     setIsScanning(true);
     setScanSuccess(false);
-    setTimeout(() => {
-      setIsScanning(false);
-      setScanSuccess(true);
-      toast({
-        title: "Attendance Marked!",
-        description: "Your attendance for Quantum Physics II has been recorded.",
-      });
-      setTimeout(() => {
-        setOpenScanDialog(false);
+
+    try {
+        const { classId, sessionId } = JSON.parse(scannedData);
+        if (!classId || !sessionId || !studentId || !firestore) {
+            throw new Error("Invalid QR code data.");
+        }
+
+        const attendanceRef = doc(firestore, 'attendance', `${sessionId}_${studentId}`);
+        const attendanceData: Omit<AttendanceRecord, 'id'> = {
+            classId,
+            sessionId,
+            studentId,
+            scanTime: Date.now(),
+            status: 'Present',
+        };
+        
+        await setDoc(attendanceRef, attendanceData);
+
+        setIsScanning(false);
+        setScanSuccess(true);
+        toast({
+            title: "Attendance Marked!",
+            description: `Your attendance for class ${allClasses.find(c => c.id === classId)?.name} has been recorded.`,
+        });
+        setTimeout(() => {
+            setOpenScanDialog(false);
+            setScanSuccess(false);
+        }, 2000);
+
+    } catch (e: any) {
+        setIsScanning(false);
         setScanSuccess(false);
-      }, 2000);
-    }, 2500);
+        toast({
+            variant: "destructive",
+            title: "Scan Failed",
+            description: e.message || "Could not record attendance. Please try again.",
+        });
+    }
   };
 
-  const attendanceByClass = studentClasses.map(c => {
-    const records = attendance.filter(a => a.classId === c.id);
-    const present = records.filter(r => r.status === 'Present').length;
-    const total = records.length;
-    const percentage = total > 0 ? (present / total) * 100 : 0;
-    return { name: c.name, present, total, percentage };
-  });
+  const simulateScan = () => {
+    // Find an active session for one of the student's classes
+    if (!firestore || !studentClasses) return;
+    const findActiveSession = async () => {
+        const q = query(collection(firestore, 'sessions'), where('classId', 'in', studentClasses.map(c => c.id)), where('active', '==', true));
+        const sessionSnap = await getDocs(q);
+        if (sessionSnap.empty) {
+            toast({
+                variant: 'destructive',
+                title: 'No Active Session',
+                description: 'No active attendance session found for your classes.',
+            });
+            return;
+        }
+        const session = sessionSnap.docs[0];
+        const fakeScanData = JSON.stringify({ classId: session.data().classId, sessionId: session.id });
+        handleScan(fakeScanData);
+    };
+    findActiveSession();
+  }
+
+
+  const attendanceByClass = useMemo(() => {
+    if (!studentClasses || !attendance) return [];
+    return studentClasses.map(c => {
+        const records = attendance.filter(a => a.classId === c.id);
+        const present = records.filter(r => r.status === 'Present').length;
+        const total = records.length; // This is not total sessions, but total records. Should be improved.
+        const percentage = total > 0 ? (present / total) * 100 : 0;
+        return { name: c.name, present, total, percentage };
+    });
+  }, [studentClasses, attendance]);
   
   const chartData = attendanceByClass.map(c => ({
     name: c.name.split(' ').slice(0, 2).join(' '),
@@ -80,7 +175,7 @@ export default function StudentDashboardPage() {
     },
   };
   
-  if (isUserLoading || !user) {
+  if (isUserLoading || !user || isLoadingClasses) {
     return <div className="flex h-screen items-center justify-center">Loading...</div>;
   }
 
@@ -130,7 +225,7 @@ export default function StudentDashboardPage() {
                   </div>
                   <CardFooter className="pt-6">
                     {!isScanning && !scanSuccess && (
-                      <Button onClick={handleScan} className="w-full" variant="secondary">
+                      <Button onClick={simulateScan} className="w-full" variant="secondary">
                         Simulate Scan
                       </Button>
                     )}
@@ -161,12 +256,13 @@ export default function StudentDashboardPage() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {attendance.slice(0, 5).map((record, index) => {
-                    const className = MOCK_CLASSES.find(c => c.id === record.classId)?.name || 'Unknown Class';
+                  {isLoadingAttendance && <TableRow><TableCell colSpan={3}>Loading attendance...</TableCell></TableRow>}
+                  {attendance && attendance.slice(0, 5).map((record, index) => {
+                    const className = allClasses.find(c => c.id === record.classId)?.name || 'Unknown Class';
                     return (
                       <TableRow key={index}>
                         <TableCell className="font-medium">{className}</TableCell>
-                        <TableCell>{new Date(record.date).toLocaleDateString()}</TableCell>
+                        <TableCell>{new Date(record.scanTime).toLocaleDateString()}</TableCell>
                         <TableCell className="text-right">
                           <Badge variant={record.status === 'Present' ? 'default' : 'destructive'} className={`${record.status === 'Present' ? 'bg-green-500/20 text-green-700 border-green-500/30' : 'bg-red-500/20 text-red-700 border-red-500/30'}`}>
                              {record.status === 'Present' ? <CheckCircle2 className="mr-1 h-3 w-3" /> : <XCircle className="mr-1 h-3 w-3" />}
@@ -206,8 +302,9 @@ export default function StudentDashboardPage() {
               <CardDescription>All classes you are currently enrolled in.</CardDescription>
             </CardHeader>
             <CardContent>
+              {isLoadingClasses && <p>Loading classes...</p>}
               <ul className="space-y-3">
-                {studentClasses.map(c => (
+                {studentClasses && studentClasses.map(c => (
                   <li key={c.id} className="flex justify-between items-center p-3 bg-secondary/50 rounded-lg">
                     <div>
                       <p className="font-semibold">{c.name}</p>

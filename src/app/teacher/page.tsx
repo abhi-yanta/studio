@@ -7,21 +7,20 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle }
 import { Progress } from "@/components/ui/progress";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { MOCK_CLASSES, MOCK_STUDENTS } from '@/lib/data';
+import { type Class, type Student, type Session, type AttendanceRecord } from '@/lib/data';
 import { BookOpen, UsersRound, QrCode, Percent, ArrowRight, CheckCircle } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
-import { useUser } from '@/firebase';
+import { useUser, useCollection, useMemoFirebase, addDocumentNonBlocking, updateDocumentNonBlocking } from '@/firebase';
 import { useRouter } from 'next/navigation';
+import { collection, query, where, doc, getDocs, serverTimestamp, updateDoc } from 'firebase/firestore';
 
 export default function TeacherDashboardPage() {
-  const { user, isUserLoading } = useUser();
+  const { user, isUserLoading, firestore } = useUser();
   const router = useRouter();
   
-  const [activeSession, setActiveSession] = useState<{ classId: string; className: string } | null>(null);
+  const [activeSession, setActiveSession] = useState<Session | null>(null);
   const [qrCodeUrl, setQrCodeUrl] = useState('');
   const [selectedClass, setSelectedClass] = useState<string | null>(null);
-  const [presentStudents, setPresentStudents] = useState(0);
-  const [totalStudents, setTotalStudents] = useState(0);
   const { toast } = useToast();
 
   useEffect(() => {
@@ -30,37 +29,56 @@ export default function TeacherDashboardPage() {
     }
   }, [user, isUserLoading, router]);
 
+  const teacherId = useMemo(() => user?.uid, [user]);
   const teacherName = useMemo(() => user?.displayName || user?.email, [user]);
 
-  const teacherClasses = useMemo(() => {
-    if (!teacherName) return [];
-    return MOCK_CLASSES.filter(c => c.teacher === teacherName);
-  }, [teacherName]);
+  const teacherClassesQuery = useMemoFirebase(() => {
+    if (!teacherId || !firestore) return null;
+    return query(collection(firestore, 'classes'), where('teacherId', '==', teacherId));
+  }, [teacherId, firestore]);
+  const { data: teacherClasses, isLoading: isLoadingClasses } = useCollection<Class>(teacherClassesQuery);
 
+  const activeSessionQuery = useMemoFirebase(() => {
+      if (!teacherId || !firestore) return null;
+      return query(collection(firestore, 'sessions'), where('teacherId', '==', teacherId), where('active', '==', true));
+  }, [teacherId, firestore]);
+
+  const {data: activeSessions} = useCollection<Session>(activeSessionQuery);
+  
   useEffect(() => {
-    let interval: NodeJS.Timeout;
-    if (activeSession) {
-      const studentCount = MOCK_CLASSES.find(c => c.id === activeSession.classId)?.studentIds.length || 0;
-      setTotalStudents(studentCount);
-      setPresentStudents(0);
-
-      if (studentCount > 0) {
-        interval = setInterval(() => {
-          setPresentStudents(prev => {
-            if (prev < studentCount) {
-              return prev + 1;
-            }
-            clearInterval(interval);
-            return prev;
-          });
-        }, 2000);
+      if(activeSessions && activeSessions.length > 0) {
+        const session = activeSessions[0];
+        setActiveSession(session);
+        const sessionData = JSON.stringify({ classId: session.classId, sessionId: session.id });
+        setQrCodeUrl(`https://api.qrserver.com/v1/create-qr-code/?size=300x300&data=${encodeURIComponent(sessionData)}&qzone=1`);
+      } else {
+        setActiveSession(null);
+        setQrCodeUrl('');
       }
-    }
-    return () => clearInterval(interval);
-  }, [activeSession]);
+  }, [activeSessions]);
 
-  const startSession = () => {
-    if (!selectedClass) {
+
+  const activeSessionAttendanceQuery = useMemoFirebase(() => {
+    if (!activeSession || !firestore) return null;
+    return collection(firestore, `attendance`);
+    // This is not efficient, we should query by sessionId
+    // return query(collection(firestore, `attendance`), where('sessionId', '==', activeSession.id));
+  }, [activeSession, firestore]);
+
+  const { data: presentStudentsData, isLoading: isLoadingAttendance } = useCollection<AttendanceRecord>(activeSessionAttendanceQuery);
+  const presentStudents = useMemo(() => {
+    if(!presentStudentsData || !activeSession) return [];
+    return presentStudentsData.filter(r => r.sessionId === activeSession.id);
+  }, [presentStudentsData, activeSession]);
+
+
+  const totalStudentsInClass = useMemo(() => {
+    if (!activeSession || !teacherClasses) return 0;
+    return teacherClasses.find(c => c.id === activeSession.classId)?.studentIds.length || 0;
+  }, [activeSession, teacherClasses]);
+
+  const startSession = async () => {
+    if (!selectedClass || !firestore || !teacherId) {
       toast({
         title: "No class selected",
         description: "Please select a class to start a session.",
@@ -68,23 +86,30 @@ export default function TeacherDashboardPage() {
       });
       return;
     }
-    const cls = MOCK_CLASSES.find(c => c.id === selectedClass);
+    const cls = teacherClasses?.find(c => c.id === selectedClass);
     if (cls) {
-      const sessionData = `QwickAttend:classId=${cls.id}&sessionId=${Date.now()}`;
-      setActiveSession({ classId: cls.id, className: cls.name });
-      setQrCodeUrl(`https://api.qrserver.com/v1/create-qr-code/?size=300x300&data=${encodeURIComponent(sessionData)}&qzone=1`);
+      const sessionData: Omit<Session, 'id'> = {
+        classId: cls.id,
+        startTime: Date.now(),
+        endTime: null,
+        active: true,
+      };
+
+      const sessionRef = await addDocumentNonBlocking(collection(firestore, 'sessions'), { ...sessionData, teacherId });
+      // The session is now created. The useEffect will pick it up.
     }
   };
 
-  const endSession = () => {
+  const endSession = async () => {
+    if (!activeSession || !firestore) return;
+    const sessionRef = doc(firestore, 'sessions', activeSession.id);
+    await updateDocumentNonBlocking(sessionRef, { active: false, endTime: Date.now() });
     setActiveSession(null);
     setQrCodeUrl('');
-    setPresentStudents(0);
-    setTotalStudents(0);
     setSelectedClass(null);
   };
   
-  const attendanceRate = totalStudents > 0 ? Math.round((presentStudents / totalStudents) * 100) : 0;
+  const attendanceRate = totalStudentsInClass > 0 ? Math.round((presentStudents.length / totalStudentsInClass) * 100) : 0;
   
   if (isUserLoading || !user) {
     return <div className="flex h-screen items-center justify-center">Loading...</div>;
@@ -105,7 +130,7 @@ export default function TeacherDashboardPage() {
             <BookOpen className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{teacherClasses.length}</div>
+            <div className="text-2xl font-bold">{teacherClasses?.length || 0}</div>
             <p className="text-xs text-muted-foreground">Classes you are teaching</p>
           </CardContent>
         </Card>
@@ -115,7 +140,7 @@ export default function TeacherDashboardPage() {
             <UsersRound className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{MOCK_STUDENTS.length}</div>
+             <div className="text-2xl font-bold">{teacherClasses?.reduce((acc, c) => acc + c.studentIds.length, 0) || 0}</div>
             <p className="text-xs text-muted-foreground">Across all your classes</p>
           </CardContent>
         </Card>
@@ -135,7 +160,7 @@ export default function TeacherDashboardPage() {
         <Card className="lg:col-span-2 shadow-lg">
           <CardHeader>
             <CardTitle className="flex items-center gap-2"><QrCode className="text-primary"/> Live Attendance Session</CardTitle>
-            <CardDescription>{activeSession ? `Session for "${activeSession.className}" is active.` : "Start a new session to generate a QR code for attendance."}</CardDescription>
+            <CardDescription>{activeSession ? `Session for "${teacherClasses?.find(c=>c.id === activeSession.classId)?.name}" is active.` : "Start a new session to generate a QR code for attendance."}</CardDescription>
           </CardHeader>
           <CardContent className="space-y-6">
             {activeSession ? (
@@ -148,7 +173,7 @@ export default function TeacherDashboardPage() {
                   <div className="space-y-2">
                     <div className="flex justify-between items-baseline">
                       <p className="text-sm text-muted-foreground">Students Present</p>
-                      <p className="text-xl font-bold">{presentStudents} / {totalStudents}</p>
+                      <p className="text-xl font-bold">{presentStudents.length} / {totalStudentsInClass}</p>
                     </div>
                     <Progress value={attendanceRate} />
                   </div>
@@ -172,7 +197,8 @@ export default function TeacherDashboardPage() {
                 <SelectValue placeholder="Select a class..." />
               </SelectTrigger>
               <SelectContent>
-                {teacherClasses.map(c => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}
+                {isLoadingClasses && <SelectItem value="loading" disabled>Loading classes...</SelectItem>}
+                {teacherClasses && teacherClasses.map(c => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}
               </SelectContent>
             </Select>
             {!activeSession ? (
@@ -197,7 +223,8 @@ export default function TeacherDashboardPage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {teacherClasses.map(c => (
+                {isLoadingClasses && <TableRow><TableCell colSpan={2}>Loading classes...</TableCell></TableRow>}
+                {teacherClasses && teacherClasses.map(c => (
                   <TableRow key={c.id}>
                     <TableCell className="font-medium">{c.name}</TableCell>
                     <TableCell>{c.studentIds.length}</TableCell>

@@ -1,120 +1,52 @@
-/**
- * This ruleset enforces a strict user-ownership security model for the QwickAttend application.
- *
- * Core Philosophy:
- * The security model is built on the principle that users (Students and Teachers) have exclusive control over their own data.
- * All data is segregated by user type and access is tied directly to the user's authenticated UID.
- *
- * Data Structure:
- * The Firestore database is organized into two main top-level collections: `/students` and `/teachers`.
- * Each user's profile is a document within one of these collections, where the document ID matches the user's Firebase Auth UID.
- * Student-specific data, such as attendance records, is stored in a subcollection under that student's document (e.g., /students/{studentId}/attendance/{attendanceId}).
- *
- * Key Security Decisions:
- * - User Enumeration is Disallowed: Listing all documents in the top-level `/students` or `/teachers` collections is prohibited to protect user privacy.
- * - Strict Ownership: Users can only read, create, update, or delete their own profile documents.
- * - Path-Based Security: Access to subcollections (like a student's attendance) is granted based on the ownership of the parent document, determined by the user's UID in the path. This is efficient and avoids extra database reads.
- *
- * Denormalization for Authorization:
- * This ruleset relies on using the Firebase Auth UID as the document ID for user profiles (e.g., `/students/{auth.uid}`). This is a highly performant pattern that allows for simple and secure ownership checks (`request.auth.uid == studentId`) without needing to read the document's content.
- *
- * Structural Segregation:
- * Students and Teachers are stored in separate top-level collections. This structural choice simplifies security rules by allowing different logic to be applied to each user type and prevents any potential for data access collision between roles.
- */
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // ----------------------------------------------------------------------
-    // Helper Functions
-    // ----------------------------------------------------------------------
-
-    /**
-     * Checks if a user is authenticated.
-     */
     function isSignedIn() {
       return request.auth != null;
     }
 
-    /**
-     * Checks if the currently authenticated user's UID matches the provided userId.
-     * This is the primary function for verifying document ownership.
-     */
     function isOwner(userId) {
       return isSignedIn() && request.auth.uid == userId;
     }
 
-    /**
-     * Checks for ownership on an existing document. Used for update and delete operations.
-     * This prevents modifying or deleting a document that doesn't exist.
-     */
-    function isExistingOwner(userId) {
-      return isOwner(userId) && resource != null;
+    // Students can only access their own profile
+    match /students/{studentId} {
+      allow read, update, delete: if isOwner(studentId);
+      allow create: if isSignedIn();
     }
 
-    /**
-     * Validates that the `id` field inside a new user document matches the
-     * user's auth UID. This ensures relational integrity upon creation.
-     */
-    function isCreatingOwnProfile(userId) {
-      return isOwner(userId) && request.resource.data.id == userId;
+    // Teachers can only access their own profile
+    match /teachers/{teacherId} {
+      allow read, update, delete: if isOwner(teacherId);
+      allow create: if isSignedIn();
+    }
+
+    // Classes can be read by any authenticated user, but only created/updated by the assigned teacher
+    match /classes/{classId} {
+      allow read: if isSignedIn();
+      allow create, update: if isSignedIn() && request.resource.data.teacherId == request.auth.uid;
+      allow delete: if isSignedIn() && resource.data.teacherId == request.auth.uid;
     }
     
-    /**
-     * Validates that the `id` field of a user document is not being changed
-     * during an update operation.
-     */
-    function isUpdatingOwnProfile(userId) {
-      return isExistingOwner(userId) && request.resource.data.id == resource.data.id;
+    // Sessions can be read by any authenticated user.
+    // They can be created by a teacher.
+    // They can be updated (e.g. to end them) by the teacher who created them.
+    match /sessions/{sessionId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn() && request.resource.data.teacherId == request.auth.uid;
+      allow update, delete: if isSignedIn() && resource.data.teacherId == request.auth.uid;
     }
 
-    // ----------------------------------------------------------------------
-    // Collection Rules
-    // ----------------------------------------------------------------------
-
-    /**
-     * @description Controls access to student profiles.
-     * @path        /students/{studentId}
-     * @allow       (create) A new student can sign up by creating their own profile document.
-     * @deny        (list) An authenticated user tries to list all student profiles.
-     * @principle   Restricts access to a user's own data tree and enforces self-creation.
-     */
-    match /students/{studentId} {
-      allow get: if isOwner(studentId);
-      allow list: if false;
-      allow create: if isCreatingOwnProfile(studentId);
-      allow update: if isUpdatingOwnProfile(studentId);
-      allow delete: if isExistingOwner(studentId);
-    }
-
-    /**
-     * @description Controls access to teacher profiles.
-     * @path        /teachers/{teacherId}
-     * @allow       (create) A new teacher can sign up by creating their own profile document.
-     * @deny        (get) A student tries to read a teacher's profile.
-     * @principle   Restricts access to a user's own data tree and enforces self-creation.
-     */
-    match /teachers/{teacherId} {
-      allow get: if isOwner(teacherId);
-      allow list: if false;
-      allow create: if isCreatingOwnProfile(teacherId);
-      allow update: if isUpdatingOwnProfile(teacherId);
-      allow delete: if isExistingOwner(teacherId);
-    }
-
-    /**
-     * @description Controls access to a student's attendance records.
-     * @path        /students/{studentId}/attendance/{attendanceId}
-     * @allow       (list) A student lists their own attendance history.
-     * @deny        (get) A student tries to read another student's attendance record.
-     * @principle   Enforces document ownership for all operations based on the parent path.
-     */
-    match /students/{studentId}/attendance/{attendanceId} {
-      allow get: if isOwner(studentId);
-      allow list: if isOwner(studentId);
-      allow create: if isOwner(studentId);
-      allow update: if isExistingOwner(studentId);
-      allow delete: if isExistingOwner(studentId);
+    // Attendance records can be created by the student themselves.
+    // They can be read by the student or the teacher of the class.
+    match /attendance/{attendanceId} {
+        allow read: if isSignedIn() && (
+            resource.data.studentId == request.auth.uid || 
+            get(/databases/$(database)/documents/classes/$(resource.data.classId)).data.teacherId == request.auth.uid
+        );
+        allow create: if isSignedIn() && request.resource.data.studentId == request.auth.uid;
+        allow list: if isSignedIn();
     }
   }
 }
