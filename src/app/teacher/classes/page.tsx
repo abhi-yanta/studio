@@ -293,7 +293,6 @@ export default function ManageClassesPage() {
         </CardContent>
       </Card>
       
-      {/* Add Student Dialog */}
       <Dialog open={isAddStudentDialogOpen} onOpenChange={setIsAddStudentDialogOpen}>
         <DialogContent>
           <DialogHeader>
@@ -317,3 +316,5 @@ export default function ManageClassesPage() {
 
     </div>
   );
+
+    
