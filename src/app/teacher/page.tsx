@@ -1,17 +1,22 @@
 "use client";
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import Image from 'next/image';
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { MOCK_CLASSES, MOCK_STUDENTS, MOCK_TEACHER } from '@/lib/data';
+import { MOCK_CLASSES, MOCK_STUDENTS } from '@/lib/data';
 import { BookOpen, UsersRound, QrCode, Percent, ArrowRight, CheckCircle } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
+import { useUser } from '@/firebase';
+import { useRouter } from 'next/navigation';
 
 export default function TeacherDashboardPage() {
+  const { user, isUserLoading } = useUser();
+  const router = useRouter();
+  
   const [activeSession, setActiveSession] = useState<{ classId: string; className: string } | null>(null);
   const [qrCodeUrl, setQrCodeUrl] = useState('');
   const [selectedClass, setSelectedClass] = useState<string | null>(null);
@@ -19,7 +24,18 @@ export default function TeacherDashboardPage() {
   const [totalStudents, setTotalStudents] = useState(0);
   const { toast } = useToast();
 
-  const teacherClasses = MOCK_CLASSES.filter(c => c.teacher === MOCK_TEACHER.name);
+  useEffect(() => {
+    if (!isUserLoading && !user) {
+      router.push('/teacher/login');
+    }
+  }, [user, isUserLoading, router]);
+
+  const teacherName = useMemo(() => user?.displayName || user?.email, [user]);
+
+  const teacherClasses = useMemo(() => {
+    if (!teacherName) return [];
+    return MOCK_CLASSES.filter(c => c.teacher === teacherName);
+  }, [teacherName]);
 
   useEffect(() => {
     let interval: NodeJS.Timeout;
@@ -69,12 +85,17 @@ export default function TeacherDashboardPage() {
   };
   
   const attendanceRate = totalStudents > 0 ? Math.round((presentStudents / totalStudents) * 100) : 0;
+  
+  if (isUserLoading || !user) {
+    return <div className="flex h-screen items-center justify-center">Loading...</div>;
+  }
+
 
   return (
     <div className="space-y-8">
       <header>
         <h1 className="text-3xl font-bold font-headline">Dashboard</h1>
-        <p className="text-muted-foreground">Welcome back, {MOCK_TEACHER.name}. Here's your overview.</p>
+        <p className="text-muted-foreground">Welcome back, {teacherName}. Here's your overview.</p>
       </header>
 
       <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-4">

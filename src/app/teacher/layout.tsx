@@ -1,4 +1,6 @@
-import Link from "next/link";
+'use client';
+
+import Link from 'next/link';
 import {
   SidebarProvider,
   Sidebar,
@@ -8,26 +10,43 @@ import {
   SidebarMenuItem,
   SidebarMenuButton,
   SidebarFooter,
-  SidebarInset,
-} from "@/components/ui/sidebar";
-import { Icons } from "@/components/icons";
-import { UserNav } from "@/components/dashboard/user-nav";
-import { BookOpen, BarChart3, LayoutDashboard, UsersRound, Settings } from "lucide-react";
-import { MOCK_TEACHER } from "@/lib/data";
+} from '@/components/ui/sidebar';
+import { Icons } from '@/components/icons';
+import { UserNav } from '@/components/dashboard/user-nav';
+import {
+  BookOpen,
+  BarChart3,
+  LayoutDashboard,
+  UsersRound,
+  Settings,
+  LogOut,
+} from 'lucide-react';
+import { useUser } from '@/firebase';
+import { FirebaseClientProvider } from '@/firebase/client-provider';
 
 const navItems = [
-  { href: "/teacher", icon: LayoutDashboard, label: "Dashboard" },
-  { href: "#", icon: BookOpen, label: "Classes" },
-  { href: "#", icon: UsersRound, label: "Students" },
-  { href: "#", icon: BarChart3, label: "Reports" },
-  { href: "#", icon: Settings, label: "Settings" },
+  { href: '/teacher', icon: LayoutDashboard, label: 'Dashboard' },
+  { href: '#', icon: BookOpen, label: 'Classes' },
+  { href: '#', icon: UsersRound, label: 'Students' },
+  { href: '#', icon: BarChart3, label: 'Reports' },
+  { href: '#', icon: Settings, label: 'Settings' },
 ];
 
-export default function TeacherLayout({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
+function TeacherLayoutContent({ children }: { children: React.ReactNode }) {
+  const { user, auth } = useUser();
+
+  const handleLogout = () => {
+    if (auth) {
+      auth.signOut();
+    }
+  };
+
+  // Avatar fallback is the first letter of the email if name is not available
+  const name = user?.displayName || user?.email || 'Teacher';
+  const email = user?.email || '';
+  const avatarUrl = user?.photoURL || `https://avatar.vercel.sh/${email}`;
+  const avatarFallback = name.charAt(0).toUpperCase();
+
   return (
     <SidebarProvider>
       <div className="flex min-h-screen">
@@ -44,7 +63,11 @@ export default function TeacherLayout({
             <SidebarMenu>
               {navItems.map((item) => (
                 <SidebarMenuItem key={item.label}>
-                  <SidebarMenuButton href={item.href} tooltip={item.label} isActive={item.label === "Dashboard"}>
+                  <SidebarMenuButton
+                    href={item.href}
+                    tooltip={item.label}
+                    isActive={item.href === '/teacher'}
+                  >
                     <item.icon />
                     <span>{item.label}</span>
                   </SidebarMenuButton>
@@ -53,17 +76,39 @@ export default function TeacherLayout({
             </SidebarMenu>
           </SidebarContent>
           <SidebarFooter>
-            <UserNav 
-              name={MOCK_TEACHER.name} 
-              email={MOCK_TEACHER.email} 
-              avatarUrl={MOCK_TEACHER.avatarUrl}
-            />
+            {user ? (
+              <UserNav
+                name={name}
+                email={email}
+                avatarUrl={avatarUrl}
+                avatarFallback={avatarFallback}
+              />
+            ) : (
+               <SidebarMenu>
+                <SidebarMenuItem>
+                  <SidebarMenuButton href="/teacher/login">
+                    <LogOut />
+                    <span>Logout</span>
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
+              </SidebarMenu>
+            )}
           </SidebarFooter>
         </Sidebar>
-        <SidebarInset>
-          <main className="flex-1 p-4 sm:p-6 lg:p-8">{children}</main>
-        </SidebarInset>
+        <main className="flex-1 p-4 sm:p-6 lg:p-8">{children}</main>
       </div>
     </SidebarProvider>
+  );
+}
+
+export default function TeacherLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
+  return (
+    <FirebaseClientProvider>
+      <TeacherLayoutContent>{children}</TeacherLayoutContent>
+    </FirebaseClientProvider>
   );
 }

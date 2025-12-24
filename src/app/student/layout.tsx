@@ -1,13 +1,20 @@
-import Link from "next/link";
-import { Icons } from "@/components/icons";
-import { UserNav } from "@/components/dashboard/user-nav";
-import { MOCK_CURRENT_STUDENT } from "@/lib/data";
+'use client';
 
-export default function StudentLayout({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
+import Link from 'next/link';
+import { Icons } from '@/components/icons';
+import { UserNav } from '@/components/dashboard/user-nav';
+import { useUser } from '@/firebase';
+import { FirebaseClientProvider } from '@/firebase/client-provider';
+
+function StudentLayoutContent({ children }: { children: React.ReactNode }) {
+  const { user, isUserLoading } = useUser();
+
+  // Avatar fallback is the first letter of the email if name is not available
+  const name = user?.displayName || user?.email || 'Student';
+  const email = user?.email || '';
+  const avatarUrl = user?.photoURL || `https://avatar.vercel.sh/${email}`;
+  const avatarFallback = name.charAt(0).toUpperCase();
+
   return (
     <div className="min-h-screen flex flex-col bg-background">
       <header className="sticky top-0 z-40 w-full border-b bg-card">
@@ -15,19 +22,36 @@ export default function StudentLayout({
           <div className="flex gap-6 md:gap-10">
             <Link href="/" className="flex items-center space-x-2">
               <Icons.logo className="h-8 w-8 text-primary" />
-              <span className="inline-block font-bold text-lg font-headline">QwickAttend</span>
+              <span className="inline-block font-bold text-lg font-headline">
+                QwickAttend
+              </span>
             </Link>
           </div>
           <div className="flex flex-1 items-center justify-end space-x-4">
-            <UserNav
-              name={MOCK_CURRENT_STUDENT.name}
-              email={MOCK_CURRENT_STUDENT.email}
-              avatarUrl={MOCK_CURRENT_STUDENT.avatarUrl}
-            />
+            {user && (
+              <UserNav
+                name={name}
+                email={email}
+                avatarUrl={avatarUrl}
+                avatarFallback={avatarFallback}
+              />
+            )}
           </div>
         </div>
       </header>
       <main className="flex-1">{children}</main>
     </div>
+  );
+}
+
+export default function StudentLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
+  return (
+    <FirebaseClientProvider>
+      <StudentLayoutContent>{children}</StudentLayoutContent>
+    </FirebaseClientProvider>
   );
 }

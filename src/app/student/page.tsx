@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import Image from 'next/image';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -8,19 +8,40 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter }
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { useToast } from '@/hooks/use-toast';
-import { MOCK_CLASSES, MOCK_ATTENDANCE, MOCK_CURRENT_STUDENT } from '@/lib/data';
+import { MOCK_CLASSES, MOCK_ATTENDANCE } from '@/lib/data';
 import { BarChart, CheckCircle2, ScanLine, XCircle } from 'lucide-react';
 import { Bar, CartesianGrid, XAxis, YAxis, ResponsiveContainer, BarChart as RechartsBarChart } from 'recharts';
 import { ChartContainer, ChartTooltip, ChartTooltipContent } from '@/components/ui/chart';
+import { useUser } from '@/firebase';
+import { useRouter } from 'next/navigation';
 
 export default function StudentDashboardPage() {
   const { toast } = useToast();
+  const { user, isUserLoading } = useUser();
+  const router = useRouter();
+
   const [isScanning, setIsScanning] = useState(false);
   const [scanSuccess, setScanSuccess] = useState(false);
   const [openScanDialog, setOpenScanDialog] = useState(false);
 
-  const studentClasses = MOCK_CLASSES.filter(c => c.studentIds.includes(MOCK_CURRENT_STUDENT.id));
-  const attendance = MOCK_ATTENDANCE.filter(a => a.studentId === MOCK_CURRENT_STUDENT.id);
+  useEffect(() => {
+    if (!isUserLoading && !user) {
+      router.push('/student/login');
+    }
+  }, [user, isUserLoading, router]);
+
+  const studentId = useMemo(() => user?.uid, [user]);
+
+  const studentClasses = useMemo(() => {
+    if (!studentId) return [];
+    return MOCK_CLASSES.filter(c => c.studentIds.includes(studentId));
+  }, [studentId]);
+
+  const attendance = useMemo(() => {
+    if (!studentId) return [];
+    return MOCK_ATTENDANCE.filter(a => a.studentId === studentId);
+  }, [studentId]);
+
 
   const handleScan = () => {
     setIsScanning(true);
@@ -31,10 +52,10 @@ export default function StudentDashboardPage() {
       toast({
         title: "Attendance Marked!",
         description: "Your attendance for Quantum Physics II has been recorded.",
-        action: <CheckCircle2 className="text-green-500" />,
       });
       setTimeout(() => {
         setOpenScanDialog(false);
+        setScanSuccess(false);
       }, 2000);
     }, 2500);
   };
@@ -58,6 +79,10 @@ export default function StudentDashboardPage() {
       color: "hsl(var(--primary))",
     },
   };
+  
+  if (isUserLoading || !user) {
+    return <div className="flex h-screen items-center justify-center">Loading...</div>;
+  }
 
   return (
     <div className="container mx-auto py-8 px-4 md:px-6 lg:px-8">
