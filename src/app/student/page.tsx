@@ -10,7 +10,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Di
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { useToast } from '@/hooks/use-toast';
 import { type Class, type AttendanceRecord } from '@/lib/data';
-import { BarChart, CheckCircle2, ScanLine, XCircle } from 'lucide-react';
+import { BarChart, CheckCircle2, ScanLine, XCircle, Loader2 } from 'lucide-react';
 import { Bar, CartesianGrid, XAxis, YAxis, ResponsiveContainer, BarChart as RechartsBarChart } from 'recharts';
 import { ChartContainer, ChartTooltip, ChartTooltipContent } from '@/components/ui/chart';
 import { useUser, useCollection, useMemoFirebase, setDocumentNonBlocking } from '@/firebase';
@@ -162,7 +162,14 @@ export default function StudentDashboardPage() {
   };
   
   if (isUserLoading || !user || isLoadingClasses) {
-    return <div className="flex h-screen items-center justify-center">Loading...</div>;
+    return (
+        <div className="flex h-full w-full items-center justify-center p-8">
+            <div className="flex flex-col items-center gap-4">
+                <Loader2 className="h-12 w-12 animate-spin text-primary" />
+                <p className="text-muted-foreground">Loading Dashboard...</p>
+            </div>
+        </div>
+    );
   }
 
   return (
@@ -315,3 +322,5 @@ export default function StudentDashboardPage() {
     </div>
   );
 }
+
+    

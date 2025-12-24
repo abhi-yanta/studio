@@ -1,3 +1,4 @@
+
 "use client";
 
 import React, { useState, useEffect, useMemo } from 'react';
@@ -9,7 +10,7 @@ import { Progress } from "@/components/ui/progress";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { type Class, type Session, type AttendanceRecord } from '@/lib/data';
-import { BookOpen, UsersRound, QrCode, Percent, ArrowRight, CheckCircle } from 'lucide-react';
+import { BookOpen, UsersRound, QrCode, Percent, ArrowRight, CheckCircle, Loader2 } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { useUser, useCollection, useMemoFirebase, addDocumentNonBlocking, updateDocumentNonBlocking } from '@/firebase';
 import { useRouter } from 'next/navigation';
@@ -105,7 +106,14 @@ export default function TeacherDashboardPage() {
   const attendanceRate = totalStudentsInClass > 0 && presentStudents ? Math.round((presentStudents.length / totalStudentsInClass) * 100) : 0;
   
   if (isUserLoading || !user) {
-    return <div className="flex h-screen items-center justify-center">Loading...</div>;
+    return (
+        <div className="flex h-full w-full items-center justify-center">
+            <div className="flex flex-col items-center gap-4">
+                <Loader2 className="h-12 w-12 animate-spin text-primary" />
+                <p className="text-muted-foreground">Loading Dashboard...</p>
+            </div>
+        </div>
+    );
   }
 
 
@@ -238,3 +246,5 @@ export default function TeacherDashboardPage() {
     </div>
   );
 }
+
+    
