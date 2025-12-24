@@ -10,7 +10,7 @@ import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useToast } from "@/hooks/use-toast";
 import { useUser, useCollection, useMemoFirebase, addDocumentNonBlocking, deleteDocumentNonBlocking, updateDocumentNonBlocking } from '@/firebase';
-import { collection, query, where, doc, getDocs, writeBatch } from 'firebase/firestore';
+import { collection, query, where, doc, getDocs, writeBatch, addDoc } from 'firebase/firestore';
 import { type Class, type Student } from '@/lib/data';
 import { PlusCircle, Trash2, UserPlus } from 'lucide-react';
 import { useRouter } from 'next/navigation';
@@ -25,79 +25,95 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
   AlertDialogTrigger,
-} from "@/components/ui/alert-dialog"
+} from "@/components/ui/alert-dialog";
 
-// Self-contained component for the Create Class Dialog
 function CreateClassDialog({ teacherId, firestore, onClassCreated }) {
     const [isOpen, setIsOpen] = useState(false);
     const [newClassName, setNewClassName] = useState('');
     const [newClassSchedule, setNewClassSchedule] = useState('');
     const { toast } = useToast();
-  
-    const handleCreateClass = () => {
-      if (!newClassName.trim() || !newClassSchedule.trim()) {
-        toast({
-          variant: "destructive",
-          title: "Missing Information",
-          description: "Please provide a class name and schedule.",
-        });
-        return;
-      }
-  
-      const newClass: Omit<Class, 'id'> = {
-        name: newClassName,
-        schedule: newClassSchedule,
-        teacherId: teacherId,
-        studentIds: [],
-      };
-  
-      addDocumentNonBlocking(collection(firestore, 'classes'), newClass);
-      toast({
-        title: "Class Created",
-        description: `"${newClassName}" has been successfully created.`,
-      });
-      
-      setNewClassName('');
-      setNewClassSchedule('');
-      setIsOpen(false);
-      if (onClassCreated) onClassCreated();
-    };
-  
-    return (
-      <Dialog open={isOpen} onOpenChange={setIsOpen}>
-        <DialogTrigger asChild>
-          <Button>
-            <PlusCircle className="mr-2 h-4 w-4" /> Create New Class
-          </Button>
-        </DialogTrigger>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Create a New Class</DialogTitle>
-            <DialogDescription>
-              Fill in the details below to add a new class to your schedule.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="grid gap-4 py-4">
-            <div className="grid grid-cols-4 items-center gap-4">
-              <Label htmlFor="name" className="text-right">Name</Label>
-              <Input id="name" value={newClassName} onChange={(e) => setNewClassName(e.target.value)} className="col-span-3" placeholder="e.g. Introduction to AI" />
-            </div>
-            <div className="grid grid-cols-4 items-center gap-4">
-              <Label htmlFor="schedule" className="text-right">Schedule</Label>
-              <Input id="schedule" value={newClassSchedule} onChange={(e) => setNewClassSchedule(e.target.value)} className="col-span-3" placeholder="e.g. Mon, Wed 11:00 AM" />
-            </div>
-          </div>
-          <DialogFooter>
-            <DialogClose asChild>
-              <Button variant="outline">Cancel</Button>
-            </DialogClose>
-            <Button onClick={handleCreateClass}>Create Class</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-    );
-  }
 
+    const handleCreateClass = async () => {
+        if (!firestore) {
+            toast({
+                variant: "destructive",
+                title: "Error",
+                description: "Database connection not ready. Please try again.",
+            });
+            return;
+        }
+        if (!newClassName.trim() || !newClassSchedule.trim()) {
+            toast({
+                variant: "destructive",
+                title: "Missing Information",
+                description: "Please provide a class name and schedule.",
+            });
+            return;
+        }
+
+        try {
+            const newClassData: Omit<Class, 'id'> = {
+                name: newClassName,
+                schedule: newClassSchedule,
+                teacherId: teacherId,
+                studentIds: [],
+            };
+            
+            await addDoc(collection(firestore, 'classes'), newClassData);
+
+            toast({
+                title: "Class Created",
+                description: `"${newClassName}" has been successfully created.`,
+            });
+
+            if (onClassCreated) onClassCreated();
+            setNewClassName('');
+            setNewClassSchedule('');
+            setIsOpen(false);
+        } catch (error) {
+            console.error("Error creating class:", error);
+            toast({
+                variant: "destructive",
+                title: "Creation Failed",
+                description: "An error occurred while creating the class.",
+            });
+        }
+    };
+
+    return (
+        <Dialog open={isOpen} onOpenChange={setIsOpen}>
+            <DialogTrigger asChild>
+                <Button>
+                    <PlusCircle className="mr-2 h-4 w-4" /> Create New Class
+                </Button>
+            </DialogTrigger>
+            <DialogContent>
+                <DialogHeader>
+                    <DialogTitle>Create a New Class</DialogTitle>
+                    <DialogDescription>
+                        Fill in the details below to add a new class to your schedule.
+                    </DialogDescription>
+                </DialogHeader>
+                <div className="grid gap-4 py-4">
+                    <div className="grid grid-cols-4 items-center gap-4">
+                        <Label htmlFor="name" className="text-right">Name</Label>
+                        <Input id="name" value={newClassName} onChange={(e) => setNewClassName(e.target.value)} className="col-span-3" placeholder="e.g. Introduction to AI" />
+                    </div>
+                    <div className="grid grid-cols-4 items-center gap-4">
+                        <Label htmlFor="schedule" className="text-right">Schedule</Label>
+                        <Input id="schedule" value={newClassSchedule} onChange={(e) => setNewClassSchedule(e.target.value)} className="col-span-3" placeholder="e.g. Mon, Wed 11:00 AM" />
+                    </div>
+                </div>
+                <DialogFooter>
+                    <DialogClose asChild>
+                        <Button variant="outline">Cancel</Button>
+                    </DialogClose>
+                    <Button onClick={handleCreateClass} disabled={!firestore}>Create Class</Button>
+                </DialogFooter>
+            </DialogContent>
+        </Dialog>
+    );
+}
 
 export default function ManageClassesPage() {
   const { user, isUserLoading, firestore } = useUser();
@@ -107,7 +123,6 @@ export default function ManageClassesPage() {
   const [isAddStudentDialogOpen, setIsAddStudentDialogOpen] = useState(false);
   const [selectedClass, setSelectedClass] = useState<Class | null>(null);
   const [studentEmailToAdd, setStudentEmailToAdd] = useState('');
-  // We add a key to force re-render on the hook
   const [queryKey, setQueryKey] = useState(0);
 
   useEffect(() => {
@@ -121,7 +136,7 @@ export default function ManageClassesPage() {
   const teacherClassesQuery = useMemoFirebase(() => {
     if (!teacherId || !firestore) return null;
     return query(collection(firestore, 'classes'), where('teacherId', '==', teacherId));
-  }, [teacherId, firestore, queryKey]); // re-run query when key changes
+  }, [teacherId, firestore, queryKey]);
   const { data: teacherClasses, isLoading: isLoadingClasses } = useCollection<Class>(teacherClassesQuery);
 
   
