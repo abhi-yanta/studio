@@ -27,74 +27,76 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog"
 
-
-function CreateClassDialog({ teacherId, firestore }) {
-  const [isOpen, setIsOpen] = useState(false);
-  const [newClassName, setNewClassName] = useState('');
-  const [newClassSchedule, setNewClassSchedule] = useState('');
-  const { toast } = useToast();
-
-  const handleCreateClass = () => {
-    if (!newClassName || !newClassSchedule || !firestore || !teacherId) {
+// Self-contained component for the Create Class Dialog
+function CreateClassDialog({ teacherId, firestore, onClassCreated }) {
+    const [isOpen, setIsOpen] = useState(false);
+    const [newClassName, setNewClassName] = useState('');
+    const [newClassSchedule, setNewClassSchedule] = useState('');
+    const { toast } = useToast();
+  
+    const handleCreateClass = () => {
+      if (!newClassName.trim() || !newClassSchedule.trim()) {
+        toast({
+          variant: "destructive",
+          title: "Missing Information",
+          description: "Please provide a class name and schedule.",
+        });
+        return;
+      }
+  
+      const newClass: Omit<Class, 'id'> = {
+        name: newClassName,
+        schedule: newClassSchedule,
+        teacherId: teacherId,
+        studentIds: [],
+      };
+  
+      addDocumentNonBlocking(collection(firestore, 'classes'), newClass);
       toast({
-        variant: "destructive",
-        title: "Missing Information",
-        description: "Please provide a class name and schedule.",
+        title: "Class Created",
+        description: `"${newClassName}" has been successfully created.`,
       });
-      return;
-    }
-
-    const newClass: Omit<Class, 'id'> = {
-      name: newClassName,
-      schedule: newClassSchedule,
-      teacherId: teacherId,
-      studentIds: [],
+      
+      setNewClassName('');
+      setNewClassSchedule('');
+      setIsOpen(false);
+      if (onClassCreated) onClassCreated();
     };
-
-    addDocumentNonBlocking(collection(firestore, 'classes'), newClass);
-    toast({
-      title: "Class Created",
-      description: `"${newClassName}" has been successfully created.`,
-    });
-    setNewClassName('');
-    setNewClassSchedule('');
-    setIsOpen(false);
-  };
-
-  return (
-    <Dialog open={isOpen} onOpenChange={setIsOpen}>
-      <DialogTrigger asChild>
-        <Button>
-          <PlusCircle className="mr-2 h-4 w-4" /> Create New Class
-        </Button>
-      </DialogTrigger>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Create a New Class</DialogTitle>
-          <DialogDescription>
-            Fill in the details below to add a new class to your schedule.
-          </DialogDescription>
-        </DialogHeader>
-        <div className="grid gap-4 py-4">
-          <div className="grid grid-cols-4 items-center gap-4">
-            <Label htmlFor="name" className="text-right">Name</Label>
-            <Input id="name" value={newClassName} onChange={(e) => setNewClassName(e.target.value)} className="col-span-3" placeholder="e.g. Introduction to AI" />
+  
+    return (
+      <Dialog open={isOpen} onOpenChange={setIsOpen}>
+        <DialogTrigger asChild>
+          <Button>
+            <PlusCircle className="mr-2 h-4 w-4" /> Create New Class
+          </Button>
+        </DialogTrigger>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Create a New Class</DialogTitle>
+            <DialogDescription>
+              Fill in the details below to add a new class to your schedule.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-4 py-4">
+            <div className="grid grid-cols-4 items-center gap-4">
+              <Label htmlFor="name" className="text-right">Name</Label>
+              <Input id="name" value={newClassName} onChange={(e) => setNewClassName(e.target.value)} className="col-span-3" placeholder="e.g. Introduction to AI" />
+            </div>
+            <div className="grid grid-cols-4 items-center gap-4">
+              <Label htmlFor="schedule" className="text-right">Schedule</Label>
+              <Input id="schedule" value={newClassSchedule} onChange={(e) => setNewClassSchedule(e.target.value)} className="col-span-3" placeholder="e.g. Mon, Wed 11:00 AM" />
+            </div>
           </div>
-          <div className="grid grid-cols-4 items-center gap-4">
-            <Label htmlFor="schedule" className="text-right">Schedule</Label>
-            <Input id="schedule" value={newClassSchedule} onChange={(e) => setNewClassSchedule(e.target.value)} className="col-span-3" placeholder="e.g. Mon, Wed 11:00 AM" />
-          </div>
-        </div>
-        <DialogFooter>
-          <DialogClose asChild>
-            <Button variant="outline">Cancel</Button>
-          </DialogClose>
-          <Button onClick={handleCreateClass}>Create Class</Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
-}
+          <DialogFooter>
+            <DialogClose asChild>
+              <Button variant="outline">Cancel</Button>
+            </DialogClose>
+            <Button onClick={handleCreateClass}>Create Class</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    );
+  }
 
 
 export default function ManageClassesPage() {
@@ -105,6 +107,8 @@ export default function ManageClassesPage() {
   const [isAddStudentDialogOpen, setIsAddStudentDialogOpen] = useState(false);
   const [selectedClass, setSelectedClass] = useState<Class | null>(null);
   const [studentEmailToAdd, setStudentEmailToAdd] = useState('');
+  // We add a key to force re-render on the hook
+  const [queryKey, setQueryKey] = useState(0);
 
   useEffect(() => {
     if (!isUserLoading && !user) {
@@ -117,7 +121,7 @@ export default function ManageClassesPage() {
   const teacherClassesQuery = useMemoFirebase(() => {
     if (!teacherId || !firestore) return null;
     return query(collection(firestore, 'classes'), where('teacherId', '==', teacherId));
-  }, [teacherId, firestore]);
+  }, [teacherId, firestore, queryKey]); // re-run query when key changes
   const { data: teacherClasses, isLoading: isLoadingClasses } = useCollection<Class>(teacherClassesQuery);
 
   
@@ -234,7 +238,7 @@ export default function ManageClassesPage() {
             <h1 className="text-3xl font-bold font-headline">Manage Classes</h1>
             <p className="text-muted-foreground">Create, update, and manage your classes.</p>
         </div>
-        <CreateClassDialog teacherId={teacherId} firestore={firestore} />
+        <CreateClassDialog teacherId={teacherId} firestore={firestore} onClassCreated={() => setQueryKey(k => k + 1)} />
       </div>
 
       <Card className="shadow-lg">
@@ -323,5 +327,6 @@ export default function ManageClassesPage() {
 
     </div>
   );
+}
 
     
