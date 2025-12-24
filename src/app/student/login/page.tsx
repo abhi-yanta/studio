@@ -3,21 +3,16 @@
 
 import { AuthForm } from '@/components/auth/auth-form';
 import { FirebaseClientProvider } from '@/firebase/client-provider';
-import { setDocumentNonBlocking, useFirebase } from '@/firebase';
+import { setDocumentNonBlocking, useUser } from '@/firebase';
 import { doc } from 'firebase/firestore';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { Loader2 } from 'lucide-react';
+import { useFirestore } from '@/firebase';
 
 function StudentLoginContent() {
-  const { user, isUserLoading, firestore } = useFirebase();
   const router = useRouter();
-
-  useEffect(() => {
-    if (!isUserLoading && user) {
-      router.push('/student');
-    }
-  }, [user, isUserLoading, router]);
+  const firestore = useFirestore();
 
   const handleAuthSuccess = (user, mode, formData) => {
     if (mode === 'signup' && firestore) {
@@ -34,17 +29,6 @@ function StudentLoginContent() {
     // No need to await, optimistic update will redirect immediately
     router.push('/student');
   };
-
-  if (isUserLoading || user) {
-    return (
-      <div className="flex min-h-screen flex-col items-center justify-center bg-background p-4">
-        <div className="flex flex-col items-center justify-center gap-4">
-          <Loader2 className="h-16 w-16 animate-spin text-primary" />
-          <p className="text-muted-foreground">Loading...</p>
-        </div>
-      </div>
-    );
-  }
   
   return (
       <AuthForm
@@ -56,24 +40,34 @@ function StudentLoginContent() {
 
 
 export default function StudentLoginPage() {
-  const [isClient, setIsClient] = useState(false);
+    const { user, isUserLoading } = useUser();
+    const router = useRouter();
+    const [isClient, setIsClient] = useState(false);
 
-  useEffect(() => {
-    setIsClient(true);
-  }, []);
+    useEffect(() => {
+        setIsClient(true);
+    }, []);
 
+    useEffect(() => {
+        if (!isUserLoading && user) {
+            router.push('/student');
+        }
+    }, [user, isUserLoading, router]);
+
+    if (!isClient || isUserLoading || user) {
+        return (
+            <div className="flex min-h-screen flex-col items-center justify-center bg-background p-4">
+                <div className="flex flex-col items-center justify-center gap-4">
+                    <Loader2 className="h-16 w-16 animate-spin text-primary" />
+                    <p className="text-muted-foreground">Loading...</p>
+                </div>
+            </div>
+        );
+    }
+  
   return (
     <div className="flex min-h-screen flex-col items-center justify-center bg-background p-4">
-      {isClient ? (
-        <FirebaseClientProvider>
-            <StudentLoginContent />
-        </FirebaseClientProvider>
-      ) : (
-        <div className="flex flex-col items-center justify-center gap-4">
-          <Loader2 className="h-16 w-16 animate-spin text-primary" />
-          <p className="text-muted-foreground">Loading Login...</p>
-        </div>
-      )}
+        <StudentLoginContent />
     </div>
   );
 }
