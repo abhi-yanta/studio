@@ -22,11 +22,11 @@ service cloud.firestore {
       allow create: if isSignedIn();
     }
 
-    // Classes can be read by any authenticated user, but only created/updated by the assigned teacher
+    // Classes can be read by any authenticated user, but only created/updated/deleted by the assigned teacher
     match /classes/{classId} {
       allow read: if isSignedIn();
-      allow create, update: if isSignedIn() && request.resource.data.teacherId == request.auth.uid;
-      allow delete: if isSignedIn() && resource.data.teacherId == request.auth.uid;
+      allow create: if isSignedIn() && request.resource.data.teacherId == request.auth.uid;
+      allow update, delete: if isSignedIn() && resource.data.teacherId == request.auth.uid;
     }
     
     // Sessions can be read by any authenticated user.
@@ -35,7 +35,7 @@ service cloud.firestore {
     match /sessions/{sessionId} {
       allow read: if isSignedIn();
       allow create: if isSignedIn() && get(/databases/$(database)/documents/classes/$(request.resource.data.classId)).data.teacherId == request.auth.uid;
-      allow update, delete: if isSignedIn() && resource.data.teacherId == request.auth.uid;
+      allow update, delete: if isSignedIn() && get(/databases/$(database)/documents/sessions/$(sessionId)).data.teacherId == request.auth.uid;
     }
 
     // Attendance records can be created by the student themselves.
