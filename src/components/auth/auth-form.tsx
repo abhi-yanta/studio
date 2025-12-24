@@ -58,9 +58,16 @@ export function AuthForm({ userType, onAuthSuccess }: AuthFormProps) {
   const [isLoading, setIsLoading] = useState(false);
 
   const currentSchema = activeTab === 'login' ? loginSchema : signupSchema;
+  
   const form = useForm<z.infer<typeof currentSchema>>({
     resolver: zodResolver(currentSchema),
-    defaultValues: activeTab === 'login' ? { email: '', password: '' } : { firstName: '', lastName: '', email: '', password: '', entityId: '' },
+    defaultValues: {
+      email: '',
+      password: '',
+      firstName: '',
+      lastName: '',
+      entityId: '',
+    },
   });
 
   const onSubmit = async (values: z.infer<typeof currentSchema>) => {
