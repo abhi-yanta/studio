@@ -12,13 +12,14 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { type Class, type Session, type AttendanceRecord } from '@/lib/data';
 import { BookOpen, UsersRound, QrCode, Percent, ArrowRight, CheckCircle, Loader2 } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
-import { useUser, useCollection, useMemoFirebase, addDocumentNonBlocking, updateDocumentNonBlocking } from '@/firebase';
+import { useUser, useCollection, useMemoFirebase, addDocumentNonBlocking, updateDocumentNonBlocking, useFirestore } from '@/firebase';
 import { useRouter } from 'next/navigation';
 import { collection, query, where, doc } from 'firebase/firestore';
 
 export default function TeacherDashboardPage() {
-  const { user, isUserLoading, firestore } = useUser();
+  const { user, isUserLoading } = useUser();
   const router = useRouter();
+  const firestore = useFirestore();
   
   const [activeSession, setActiveSession] = useState<Session | null>(null);
   const [qrCodeUrl, setQrCodeUrl] = useState('');
@@ -42,6 +43,7 @@ export default function TeacherDashboardPage() {
 
   const activeSessionQuery = useMemoFirebase(() => {
       if (!teacherId || !firestore) return null;
+      // This assumes a teacher can only have one active session at a time.
       return query(collection(firestore, 'sessions'), where('teacherId', '==', teacherId), where('active', '==', true));
   }, [teacherId, firestore]);
 
@@ -51,6 +53,7 @@ export default function TeacherDashboardPage() {
       if(activeSessions && activeSessions.length > 0) {
         const session = activeSessions[0];
         setActiveSession(session);
+        setSelectedClass(session.classId); // Sync selected class with active session
         const sessionData = JSON.stringify({ classId: session.classId, sessionId: session.id });
         setQrCodeUrl(`https://api.qrserver.com/v1/create-qr-code/?size=300x300&data=${encodeURIComponent(sessionData)}&qzone=1`);
       } else {
@@ -81,9 +84,18 @@ export default function TeacherDashboardPage() {
       });
       return;
     }
+    if (activeSession) {
+       toast({
+        title: "Session already active",
+        description: "You already have an active session. Please end it before starting a new one.",
+        variant: "destructive",
+      });
+      return;
+    }
+    
     const cls = teacherClasses?.find(c => c.id === selectedClass);
     if (cls) {
-      const sessionData: Omit<Session, 'id'> = {
+      const sessionData: Omit<Session, 'id' | 'teacherId'> = {
         classId: cls.id,
         startTime: Date.now(),
         endTime: null,
@@ -98,8 +110,7 @@ export default function TeacherDashboardPage() {
     if (!activeSession || !firestore) return;
     const sessionRef = doc(firestore, 'sessions', activeSession.id);
     await updateDocumentNonBlocking(sessionRef, { active: false, endTime: Date.now() });
-    setActiveSession(null);
-    setQrCodeUrl('');
+    // State will be cleared by the real-time listener for activeSessions
     setSelectedClass(null);
   };
   
@@ -107,7 +118,7 @@ export default function TeacherDashboardPage() {
   
   if (isUserLoading || !user) {
     return (
-        <div className="flex h-full w-full items-center justify-center">
+        <div className="flex h-full w-full items-center justify-center p-8">
             <div className="flex flex-col items-center gap-4">
                 <Loader2 className="h-12 w-12 animate-spin text-primary" />
                 <p className="text-muted-foreground">Loading Dashboard...</p>
@@ -131,7 +142,7 @@ export default function TeacherDashboardPage() {
             <BookOpen className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{teacherClasses?.length || 0}</div>
+            {isLoadingClasses ? <Loader2 className="h-6 w-6 animate-spin" /> : <div className="text-2xl font-bold">{teacherClasses?.length || 0}</div>}
             <p className="text-xs text-muted-foreground">Classes you are teaching</p>
           </CardContent>
         </Card>
@@ -141,7 +152,7 @@ export default function TeacherDashboardPage() {
             <UsersRound className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-             <div className="text-2xl font-bold">{teacherClasses?.reduce((acc, c) => acc + c.studentIds.length, 0) || 0}</div>
+             {isLoadingClasses ? <Loader2 className="h-6 w-6 animate-spin" /> : <div className="text-2xl font-bold">{teacherClasses?.reduce((acc, c) => acc + c.studentIds.length, 0) || 0}</div>}
             <p className="text-xs text-muted-foreground">Across all your classes</p>
           </CardContent>
         </Card>
@@ -167,14 +178,14 @@ export default function TeacherDashboardPage() {
             {activeSession ? (
               <div className="grid md:grid-cols-2 gap-6 items-center">
                 <div className="flex items-center justify-center p-4 border-2 border-dashed rounded-xl">
-                  {qrCodeUrl && <Image src={qrCodeUrl} width={250} height={250} alt="Session QR Code" className="rounded-md"/>}
+                  {qrCodeUrl ? <Image src={qrCodeUrl} width={250} height={250} alt="Session QR Code" className="rounded-md"/> : <Loader2 className="h-10 w-10 animate-spin" />}
                 </div>
                 <div className="space-y-4">
                   <h3 className="text-lg font-semibold">Real-time Tracking</h3>
                   <div className="space-y-2">
                     <div className="flex justify-between items-baseline">
                       <p className="text-sm text-muted-foreground">Students Present</p>
-                      <p className="text-xl font-bold">{presentStudents?.length || 0} / {totalStudentsInClass}</p>
+                      <p className="text-xl font-bold">{isLoadingAttendance ? <Loader2 className="h-5 w-5 animate-spin" /> : `${presentStudents?.length || 0} / ${totalStudentsInClass}`}</p>
                     </div>
                     <Progress value={attendanceRate} />
                   </div>
@@ -200,10 +211,11 @@ export default function TeacherDashboardPage() {
               <SelectContent>
                 {isLoadingClasses && <SelectItem value="loading" disabled>Loading classes...</SelectItem>}
                 {teacherClasses && teacherClasses.map(c => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}
+                 {teacherClasses?.length === 0 && <SelectItem value="no-classes" disabled>No classes found.</SelectItem>}
               </SelectContent>
             </Select>
             {!activeSession ? (
-              <Button size="lg" onClick={startSession} className="w-full sm:w-auto">Start Session</Button>
+              <Button size="lg" onClick={startSession} className="w-full sm:w-auto" disabled={!selectedClass || isLoadingClasses}>Start Session</Button>
             ) : (
               <Button size="lg" onClick={endSession} variant="destructive" className="w-full sm:w-auto">End Session</Button>
             )}
@@ -216,6 +228,11 @@ export default function TeacherDashboardPage() {
             <CardDescription>An overview of classes you teach.</CardDescription>
           </CardHeader>
           <CardContent>
+             {isLoadingClasses ? (
+                <div className="flex justify-center items-center h-24">
+                  <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+                </div>
+              ) : (
             <Table>
               <TableHeader>
                 <TableRow>
@@ -224,15 +241,21 @@ export default function TeacherDashboardPage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {isLoadingClasses && <TableRow><TableCell colSpan={2}>Loading classes...</TableCell></TableRow>}
-                {teacherClasses && teacherClasses.map(c => (
-                  <TableRow key={c.id}>
-                    <TableCell className="font-medium">{c.name}</TableCell>
-                    <TableCell>{c.studentIds.length}</TableCell>
+                {teacherClasses && teacherClasses.length > 0 ? (
+                  teacherClasses.map(c => (
+                    <TableRow key={c.id}>
+                      <TableCell className="font-medium">{c.name}</TableCell>
+                      <TableCell>{c.studentIds.length}</TableCell>
+                    </TableRow>
+                  ))
+                ) : (
+                  <TableRow>
+                    <TableCell colSpan={2} className="h-24 text-center">No classes created yet.</TableCell>
                   </TableRow>
-                ))}
+                )}
               </TableBody>
             </Table>
+            )}
           </CardContent>
           <CardFooter>
              <Button variant="outline" className="w-full" asChild>
@@ -246,5 +269,3 @@ export default function TeacherDashboardPage() {
     </div>
   );
 }
-
-    

@@ -13,14 +13,15 @@ import { type Class, type AttendanceRecord } from '@/lib/data';
 import { BarChart, CheckCircle2, ScanLine, XCircle, Loader2 } from 'lucide-react';
 import { Bar, CartesianGrid, XAxis, YAxis, ResponsiveContainer, BarChart as RechartsBarChart } from 'recharts';
 import { ChartContainer, ChartTooltip, ChartTooltipContent } from '@/components/ui/chart';
-import { useUser, useCollection, useMemoFirebase, setDocumentNonBlocking } from '@/firebase';
+import { useUser, useCollection, useMemoFirebase, setDocumentNonBlocking, useFirestore } from '@/firebase';
 import { useRouter } from 'next/navigation';
 import { collection, query, where, doc, getDocs } from 'firebase/firestore';
 
 export default function StudentDashboardPage() {
   const { toast } = useToast();
-  const { user, isUserLoading, firestore } = useUser();
+  const { user, isUserLoading } = useUser();
   const router = useRouter();
+  const firestore = useFirestore();
 
   const [isScanning, setIsScanning] = useState(false);
   const [scanSuccess, setScanSuccess] = useState(false);
@@ -200,10 +201,10 @@ export default function StudentDashboardPage() {
                   <div className="relative w-full aspect-square rounded-lg overflow-hidden bg-slate-900 flex items-center justify-center">
                     {!scanSuccess && (
                       <>
-                        <Image src="https://picsum.photos/seed/camera-bg/400/400" alt="Camera feed placeholder" layout="fill" objectFit="cover" className="opacity-30 blur-sm" data-ai-hint="camera blur" />
+                        <Image src="https://picsum.photos/seed/camera-bg/400/400" alt="Camera feed placeholder" fill objectFit="cover" className="opacity-30 blur-sm" data-ai-hint="camera blur" />
                         <div className="absolute top-0 left-0 w-full h-full bg-black/50" />
                         {isScanning && (
-                          <div className="absolute top-0 left-0 w-full h-1 bg-primary/70 animate-[scan_3s_ease-in-out_infinite] shadow-[0_0_20px_theme(colors.primary)]" style={{ animationName: 'scan' }} />
+                           <div className="absolute top-0 left-0 w-full h-1 bg-primary/70 animate-scan-line shadow-primary" />
                         )}
                         <ScanLine className="w-32 h-32 text-white/40" />
                       </>
@@ -249,8 +250,12 @@ export default function StudentDashboardPage() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {isLoadingAttendance && <TableRow><TableCell colSpan={3}>Loading attendance...</TableCell></TableRow>}
-                  {attendance && attendance.slice(0, 5).map((record) => {
+                  {isLoadingAttendance && <TableRow><TableCell colSpan={3} className="h-24 text-center">
+                      <div className="flex justify-center items-center">
+                        <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+                      </div>
+                    </TableCell></TableRow>}
+                  {attendance && attendance.length > 0 && attendance.slice(0, 5).map((record) => {
                     const className = allClasses.find(c => c.id === record.classId)?.name || 'Unknown Class';
                     return (
                       <TableRow key={record.id}>
@@ -296,7 +301,9 @@ export default function StudentDashboardPage() {
               <CardDescription>All classes you are currently enrolled in.</CardDescription>
             </CardHeader>
             <CardContent>
-              {isLoadingClasses && <p>Loading classes...</p>}
+              {isLoadingClasses && <div className="flex justify-center items-center py-4">
+                  <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+                </div>}
               <ul className="space-y-3">
                 {studentClasses && studentClasses.map(c => (
                   <li key={c.id} className="flex justify-between items-center p-3 bg-secondary/50 rounded-lg">
@@ -313,14 +320,6 @@ export default function StudentDashboardPage() {
           </Card>
         </div>
       </div>
-       <style jsx global>{`
-        @keyframes scan {
-          0% { transform: translateY(-100%); }
-          100% { transform: translateY(100vh); }
-        }
-      `}</style>
     </div>
   );
 }
-
-    

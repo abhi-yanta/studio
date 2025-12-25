@@ -9,10 +9,10 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useToast } from "@/hooks/use-toast";
-import { useUser, useCollection, useMemoFirebase, addDocumentNonBlocking, deleteDocumentNonBlocking, updateDocumentNonBlocking } from '@/firebase';
+import { useUser, useCollection, useMemoFirebase, addDocumentNonBlocking, deleteDocumentNonBlocking, updateDocumentNonBlocking, useFirestore } from '@/firebase';
 import { collection, query, where, doc, getDocs, writeBatch, addDoc } from 'firebase/firestore';
 import { type Class, type Student } from '@/lib/data';
-import { PlusCircle, Trash2, UserPlus } from 'lucide-react';
+import { PlusCircle, Trash2, UserPlus, Loader2 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { Badge } from '@/components/ui/badge';
 import {
@@ -27,18 +27,20 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 
-function CreateClassDialog({ teacherId, firestore, onClassCreated }) {
+function CreateClassDialog() {
     const [isOpen, setIsOpen] = useState(false);
     const [newClassName, setNewClassName] = useState('');
     const [newClassSchedule, setNewClassSchedule] = useState('');
     const { toast } = useToast();
+    const { user, firestore } = useUser();
+    const teacherId = user?.uid;
 
     const handleCreateClass = async () => {
-        if (!firestore) {
+        if (!firestore || !teacherId) {
             toast({
                 variant: "destructive",
                 title: "Error",
-                description: "Database connection not ready. Please try again.",
+                description: "Cannot create class. User or database not ready.",
             });
             return;
         }
@@ -65,8 +67,7 @@ function CreateClassDialog({ teacherId, firestore, onClassCreated }) {
                 title: "Class Created",
                 description: `"${newClassName}" has been successfully created.`,
             });
-
-            if (onClassCreated) onClassCreated();
+            
             setNewClassName('');
             setNewClassSchedule('');
             setIsOpen(false);
@@ -123,7 +124,6 @@ export default function ManageClassesPage() {
   const [isAddStudentDialogOpen, setIsAddStudentDialogOpen] = useState(false);
   const [selectedClass, setSelectedClass] = useState<Class | null>(null);
   const [studentEmailToAdd, setStudentEmailToAdd] = useState('');
-  const [queryKey, setQueryKey] = useState(0);
 
   useEffect(() => {
     if (!isUserLoading && !user) {
@@ -136,7 +136,7 @@ export default function ManageClassesPage() {
   const teacherClassesQuery = useMemoFirebase(() => {
     if (!teacherId || !firestore) return null;
     return query(collection(firestore, 'classes'), where('teacherId', '==', teacherId));
-  }, [teacherId, firestore, queryKey]);
+  }, [teacherId, firestore]);
   const { data: teacherClasses, isLoading: isLoadingClasses } = useCollection<Class>(teacherClassesQuery);
 
   
@@ -181,6 +181,7 @@ export default function ManageClassesPage() {
 
   const handleOpenAddStudentDialog = (cls: Class) => {
     setSelectedClass(cls);
+    setStudentEmailToAdd('');
     setIsAddStudentDialogOpen(true);
   };
 
@@ -228,9 +229,7 @@ export default function ManageClassesPage() {
             title: "Student Added",
             description: `Successfully added student to "${selectedClass.name}".`,
         });
-        setStudentEmailToAdd('');
         setIsAddStudentDialogOpen(false);
-        setSelectedClass(null);
 
     } catch (error) {
         toast({
@@ -243,7 +242,12 @@ export default function ManageClassesPage() {
   };
 
   if (isUserLoading || !user) {
-    return <div className="flex h-full items-center justify-center">Loading...</div>;
+    return <div className="flex h-full w-full items-center justify-center p-8">
+            <div className="flex flex-col items-center gap-4">
+                <Loader2 className="h-12 w-12 animate-spin text-primary" />
+                <p className="text-muted-foreground">Loading Class Manager...</p>
+            </div>
+        </div>;
   }
 
   return (
@@ -253,7 +257,7 @@ export default function ManageClassesPage() {
             <h1 className="text-3xl font-bold font-headline">Manage Classes</h1>
             <p className="text-muted-foreground">Create, update, and manage your classes.</p>
         </div>
-        <CreateClassDialog teacherId={teacherId} firestore={firestore} onClassCreated={() => setQueryKey(k => k + 1)} />
+        <CreateClassDialog />
       </div>
 
       <Card className="shadow-lg">
@@ -273,7 +277,11 @@ export default function ManageClassesPage() {
             </TableHeader>
             <TableBody>
               {isLoadingClasses ? (
-                <TableRow><TableCell colSpan={4} className="text-center">Loading classes...</TableCell></TableRow>
+                <TableRow><TableCell colSpan={4} className="h-24 text-center">
+                    <div className="flex justify-center items-center">
+                      <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+                    </div>
+                  </TableCell></TableRow>
               ) : teacherClasses && teacherClasses.length > 0 ? (
                 teacherClasses.map((cls) => (
                   <TableRow key={cls.id}>
@@ -297,7 +305,7 @@ export default function ManageClassesPage() {
                             <AlertDialogTitle>Are you sure?</AlertDialogTitle>
                             <AlertDialogDescription>
                                 This action cannot be undone. This will permanently delete the class
-                                and all associated data.
+                                and all associated data, including attendance records.
                             </AlertDialogDescription>
                             </AlertDialogHeader>
                             <AlertDialogFooter>
@@ -343,5 +351,3 @@ export default function ManageClassesPage() {
     </div>
   );
 }
-
-    

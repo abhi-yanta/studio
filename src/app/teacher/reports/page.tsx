@@ -4,25 +4,27 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { useUser, useCollection, useMemoFirebase } from '@/firebase';
+import { useUser, useCollection, useMemoFirebase, useFirestore } from '@/firebase';
 import { collection, query, where, getDocs } from 'firebase/firestore';
 import { type Class, type Student, type AttendanceRecord, type Session } from '@/lib/data';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Badge } from '@/components/ui/badge';
-import { BarChart, CheckCircle2, XCircle } from 'lucide-react';
+import { BarChart, CheckCircle2, XCircle, Loader2 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { Bar, CartesianGrid, XAxis, YAxis, ResponsiveContainer, BarChart as RechartsBarChart } from 'recharts';
 import { ChartContainer, ChartTooltip, ChartTooltipContent } from '@/components/ui/chart';
 import { format } from 'date-fns';
 
 export default function ReportsPage() {
-    const { user, isUserLoading, firestore } = useUser();
+    const { user, isUserLoading } = useUser();
     const router = useRouter();
+    const firestore = useFirestore();
 
     const [selectedClassId, setSelectedClassId] = useState<string>('all');
     const [students, setStudents] = useState<Student[]>([]);
     const [attendanceRecords, setAttendanceRecords] = useState<AttendanceRecord[]>([]);
     const [sessions, setSessions] = useState<Session[]>([]);
+    const [isLoadingData, setIsLoadingData] = useState(false);
 
     useEffect(() => {
         if (!isUserLoading && !user) {
@@ -42,8 +44,12 @@ export default function ReportsPage() {
         if (!teacherClasses || !firestore) return;
 
         const fetchData = async () => {
+            setIsLoadingData(true);
             const classIds = teacherClasses.map(c => c.id);
-            if (classIds.length === 0) return;
+            if (classIds.length === 0) {
+                 setIsLoadingData(false);
+                 return;
+            };
             
             // 1. Fetch all students for these classes
             const allStudentIds = [...new Set(teacherClasses.flatMap(c => c.studentIds))];
@@ -58,30 +64,29 @@ export default function ReportsPage() {
                 setStudents(studentChunks);
             }
 
-            // 2. Fetch all sessions for these classes in chunks
-            if (classIds.length > 0) {
-                const sessionChunks: Session[] = [];
-                 for (let i = 0; i < classIds.length; i += 30) {
-                    const chunkIds = classIds.slice(i, i + 30);
-                    const sessionsQuery = query(collection(firestore, 'sessions'), where('classId', 'in', chunkIds));
-                    const sessionsSnap = await getDocs(sessionsQuery);
-                    sessionChunks.push(...sessionsSnap.docs.map(d => ({ ...d.data(), id: d.id } as Session)));
-                }
-                setSessions(sessionChunks);
-
-                // 3. Fetch all attendance records for these sessions
-                const sessionIds = sessionChunks.map(s => s.id);
-                 if (sessionIds.length > 0) {
-                    const attendanceChunks: AttendanceRecord[] = [];
-                    for (let i = 0; i < sessionIds.length; i += 30) {
-                        const chunkIds = sessionIds.slice(i, i + 30);
-                        const attendanceQuery = query(collection(firestore, 'attendance'), where('sessionId', 'in', chunkIds));
-                        const attendanceSnap = await getDocs(attendanceQuery);
-                        attendanceChunks.push(...attendanceSnap.docs.map(d => ({...d.data(), id: d.id} as AttendanceRecord)));
-                    }
-                    setAttendanceRecords(attendanceChunks);
-                }
+            // 2. Fetch all sessions for these classes
+            const sessionChunks: Session[] = [];
+             for (let i = 0; i < classIds.length; i += 30) {
+                const chunkIds = classIds.slice(i, i + 30);
+                const sessionsQuery = query(collection(firestore, 'sessions'), where('classId', 'in', chunkIds));
+                const sessionsSnap = await getDocs(sessionsQuery);
+                sessionChunks.push(...sessionsSnap.docs.map(d => ({ ...d.data(), id: d.id } as Session)));
             }
+            setSessions(sessionChunks);
+
+            // 3. Fetch all attendance records for these sessions
+            const sessionIds = sessionChunks.map(s => s.id);
+             if (sessionIds.length > 0) {
+                const attendanceChunks: AttendanceRecord[] = [];
+                for (let i = 0; i < sessionIds.length; i += 30) {
+                    const chunkIds = sessionIds.slice(i, i + 30);
+                    const attendanceQuery = query(collection(firestore, 'attendance'), where('sessionId', 'in', chunkIds));
+                    const attendanceSnap = await getDocs(attendanceQuery);
+                    attendanceChunks.push(...attendanceSnap.docs.map(d => ({...d.data(), id: d.id} as AttendanceRecord)));
+                }
+                setAttendanceRecords(attendanceChunks);
+            }
+            setIsLoadingData(false);
         };
 
         fetchData();
@@ -99,12 +104,18 @@ export default function ReportsPage() {
         if (!teacherClasses || sessions.length === 0) return [];
         return teacherClasses.map(c => {
             const classSessions = sessions.filter(s => s.classId === c.id);
+            if (classSessions.length === 0) {
+                return { name: c.name, attendance: 0 };
+            }
             const classSessionIds = classSessions.map(s => s.id);
-            const presentRecords = attendanceRecords.filter(r => classSessionIds.includes(r.sessionId) && r.status === 'Present');
+            const presentRecords = new Set(attendanceRecords
+                .filter(r => classSessionIds.includes(r.sessionId) && r.status === 'Present')
+                .map(r => `${r.sessionId}-${r.studentId}`)
+            );
             
-            // Total attendance possible is number of students times number of sessions
+            // Total attendance possible is number of students times number of sessions for that class
             const totalPossibleAttendance = c.studentIds.length * classSessions.length;
-            const attendanceRate = totalPossibleAttendance > 0 ? (presentRecords.length / totalPossibleAttendance) * 100 : 0;
+            const attendanceRate = totalPossibleAttendance > 0 ? (presentRecords.size / totalPossibleAttendance) * 100 : 0;
             return {
                 name: c.name,
                 attendance: attendanceRate,
@@ -113,6 +124,15 @@ export default function ReportsPage() {
     }, [teacherClasses, sessions, attendanceRecords]);
     
     const chartConfig = { attendance: { label: "Avg. Attendance (%)", color: "hsl(var(--primary))" } };
+
+    if (isUserLoading || !user) {
+       return <div className="flex h-full w-full items-center justify-center p-8">
+            <div className="flex flex-col items-center gap-4">
+                <Loader2 className="h-12 w-12 animate-spin text-primary" />
+                <p className="text-muted-foreground">Loading Reports...</p>
+            </div>
+        </div>;
+    }
 
     return (
         <div className="container mx-auto py-8">
@@ -129,6 +149,11 @@ export default function ReportsPage() {
                     <CardDescription>Average attendance rate across all your classes.</CardDescription>
                 </CardHeader>
                 <CardContent>
+                    {isLoadingClasses || isLoadingData ? (
+                         <div className="flex justify-center items-center h-[250px]">
+                           <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+                         </div>
+                    ) : (
                     <ChartContainer config={chartConfig} className="w-full h-[250px]">
                         <RechartsBarChart data={classAttendanceSummary} margin={{ top: 20, right: 20, bottom: 5, left: -20 }}>
                             <CartesianGrid vertical={false} />
@@ -138,6 +163,7 @@ export default function ReportsPage() {
                             <Bar dataKey="attendance" fill="var(--color-attendance)" radius={4} />
                         </RechartsBarChart>
                     </ChartContainer>
+                    )}
                 </CardContent>
             </Card>
 
@@ -172,7 +198,13 @@ export default function ReportsPage() {
                             </TableRow>
                         </TableHeader>
                         <TableBody>
-                            {filteredRecords.length > 0 ? (
+                            {isLoadingData ? (
+                                <TableRow><TableCell colSpan={4} className="h-24 text-center">
+                                    <div className="flex justify-center items-center">
+                                        <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+                                    </div>
+                                </TableCell></TableRow>
+                            ) : filteredRecords.length > 0 ? (
                                 filteredRecords.sort((a,b) => b.scanTime - a.scanTime).map((record) => {
                                     const student = students.find(s => s.id === record.studentId);
                                     const className = teacherClasses?.find(c => c.id === record.classId)?.name || 'Unknown Class';

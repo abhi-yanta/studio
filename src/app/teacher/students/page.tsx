@@ -4,17 +4,19 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { useUser, useCollection, useMemoFirebase } from '@/firebase';
+import { useUser, useCollection, useMemoFirebase, useFirestore } from '@/firebase';
 import { collection, query, where, doc, getDocs, collectionGroup } from 'firebase/firestore';
 import { type Class, type Student } from '@/lib/data';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Badge } from '@/components/ui/badge';
 import { useRouter } from 'next/navigation';
+import { Loader2 } from 'lucide-react';
 
 export default function ManageStudentsPage() {
-    const { user, isUserLoading, firestore } = useUser();
+    const { user, isUserLoading } = useUser();
     const router = useRouter();
+    const firestore = useFirestore();
 
     const [selectedClassId, setSelectedClassId] = useState<string>('all');
     const [students, setStudents] = useState<Student[]>([]);
@@ -59,15 +61,16 @@ export default function ManageStudentsPage() {
                 return;
             }
 
-            // Firestore 'in' query is limited to 30 items. 
-            // We fetch students in chunks if necessary.
+            // Firestore 'in' query is limited to 30 items per query.
             const studentChunks: Student[] = [];
             for (let i = 0; i < studentIdsToFetch.length; i += 30) {
                 const chunkIds = studentIdsToFetch.slice(i, i + 30);
-                const studentsQuery = query(collection(firestore, 'students'), where('id', 'in', chunkIds));
-                const studentSnap = await getDocs(studentsQuery);
-                const chunkData = studentSnap.docs.map(d => d.data() as Student);
-                studentChunks.push(...chunkData);
+                if (chunkIds.length > 0) {
+                    const studentsQuery = query(collection(firestore, 'students'), where('id', 'in', chunkIds));
+                    const studentSnap = await getDocs(studentsQuery);
+                    const chunkData = studentSnap.docs.map(d => d.data() as Student);
+                    studentChunks.push(...chunkData);
+                }
             }
 
             setStudents(studentChunks);
@@ -77,6 +80,15 @@ export default function ManageStudentsPage() {
         fetchStudents();
     }, [selectedClassId, teacherClasses, firestore]);
     
+    if (isUserLoading || !user) {
+        return <div className="flex h-full w-full items-center justify-center p-8">
+             <div className="flex flex-col items-center gap-4">
+                 <Loader2 className="h-12 w-12 animate-spin text-primary" />
+                 <p className="text-muted-foreground">Loading Student Roster...</p>
+             </div>
+         </div>;
+   }
+
     return (
         <div className="container mx-auto py-8">
             <div className="flex justify-between items-center mb-8">
@@ -119,7 +131,11 @@ export default function ManageStudentsPage() {
                         </TableHeader>
                         <TableBody>
                             {isLoadingClasses || isLoadingStudents ? (
-                                <TableRow><TableCell colSpan={4} className="text-center">Loading students...</TableCell></TableRow>
+                                <TableRow><TableCell colSpan={4} className="h-24 text-center">
+                                    <div className="flex justify-center items-center">
+                                        <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+                                    </div>
+                                    </TableCell></TableRow>
                             ) : students.length > 0 ? (
                                 students.map((student) => {
                                     const enrolledClasses = teacherClasses?.filter(c => c.studentIds.includes(student.id)) || [];

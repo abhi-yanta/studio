@@ -71,6 +71,9 @@ export default {
         md: 'calc(var(--radius) - 2px)',
         sm: 'calc(var(--radius) - 4px)',
       },
+      boxShadow: {
+         primary: '0 0 20px hsl(var(--primary))',
+      },
       keyframes: {
         'accordion-down': {
           from: {
@@ -88,10 +91,15 @@ export default {
             height: '0',
           },
         },
+        'scan-line': {
+            '0%': { transform: 'translateY(-100%)' },
+            '100%': { transform: 'translateY(100vh)' },
+        },
       },
       animation: {
         'accordion-down': 'accordion-down 0.2s ease-out',
         'accordion-up': 'accordion-up 0.2s ease-out',
+        'scan-line': 'scan-line 3s ease-in-out infinite',
       },
     },
   },
