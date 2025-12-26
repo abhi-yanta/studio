@@ -44,29 +44,26 @@ service cloud.firestore {
     // They can be updated (e.g. to end them) by the teacher who created them.
     match /sessions/{sessionId} {
       allow read: if isSignedIn();
-      // A teacher can create a session for a class they teach, and they must be the creator.
-      allow create: if isTeacher() 
-                    && request.resource.data.teacherId == request.auth.uid
+      // A teacher can create a session for a class they teach.
+      allow create: if isTeacher() && request.resource.data.teacherId == request.auth.uid
                     && get(/databases/$(database)/documents/classes/$(request.resource.data.classId)).data.teacherId == request.auth.uid;
       // A teacher can update/delete a session if they are the teacher for the class of that session.
-      allow update, delete: if isTeacher() && resource.data.teacherId == request.auth.uid;
+      allow update, delete: if isTeacher() && request.resource.data.teacherId == request.auth.uid;
     }
 
     // Attendance records can be created by the student themselves for an active session.
     // They can be read by the student or the teacher of the class.
-    match /attendance/{attendanceId} {
-        allow read: if isSignedIn() && (
-            resource.data.studentId == request.auth.uid || 
-            get(/databases/$(database)/documents/classes/$(resource.data.classId)).data.teacherId == request.auth.uid
-        );
-        // A student can create their own attendance record for an active session of a class they are enrolled in.
-        allow create: if isStudent() 
-                      && request.resource.data.studentId == request.auth.uid
-                      && get(/databases/$(database)/documents/sessions/$(request.resource.data.sessionId)).data.active == true
-                      && request.auth.uid in get(/databases/$(database)/documents/classes/$(request.resource.data.classId)).data.studentIds;
-        allow list: if isSignedIn();
+    match /sessions/{sessionId}/attendance/{attendanceId} {
+      allow read: if isSignedIn() && (
+          resource.data.studentId == request.auth.uid || 
+          get(/databases/$(database)/documents/classes/$(resource.data.classId)).data.teacherId == request.auth.uid
+      );
+      // A student can create their own attendance record for an active session of a class they are enrolled in.
+      allow create: if isStudent() 
+                    && request.resource.data.studentId == request.auth.uid
+                    && get(/databases/$(database)/documents/sessions/$(request.resource.data.sessionId)).data.active == true
+                    && request.auth.uid in get(/databases/$(database)/documents/classes/$(request.resource.data.classId)).data.studentIds;
+      allow list: if isSignedIn();
     }
   }
 }
-
-    
