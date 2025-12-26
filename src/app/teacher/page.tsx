@@ -43,9 +43,17 @@ export default function TeacherDashboardPage() {
 
   const activeSessionQuery = useMemoFirebase(() => {
       if (!teacherId || !firestore) return null;
-      // This assumes a teacher can only have one active session at a time.
-      return query(collection(firestore, 'sessions'), where('teacherId', '==', teacherId), where('active', '==', true));
-  }, [teacherId, firestore]);
+      // This assumes a teacher can only have one active session at a time, which is enforced by the UI logic.
+      // For more robust enforcement, a Firestore transaction or cloud function would be needed.
+      const teacherClassIds = teacherClasses?.map(c => c.id) || [];
+      if (teacherClassIds.length === 0) return null;
+
+      return query(
+          collection(firestore, 'sessions'), 
+          where('classId', 'in', teacherClassIds), 
+          where('active', '==', true)
+      );
+  }, [teacherId, firestore, teacherClasses]);
 
   const {data: activeSessions} = useCollection<Session>(activeSessionQuery);
   
@@ -65,7 +73,7 @@ export default function TeacherDashboardPage() {
 
   const activeSessionAttendanceQuery = useMemoFirebase(() => {
     if (!activeSession || !firestore) return null;
-    return query(collection(firestore, `attendance`), where('sessionId', '==', activeSession.id));
+    return query(collection(firestore, 'attendance'), where('sessionId', '==', activeSession.id));
   }, [activeSession, firestore]);
 
   const { data: presentStudents, isLoading: isLoadingAttendance } = useCollection<AttendanceRecord>(activeSessionAttendanceQuery);
@@ -95,14 +103,15 @@ export default function TeacherDashboardPage() {
     
     const cls = teacherClasses?.find(c => c.id === selectedClass);
     if (cls) {
-      const sessionData: Omit<Session, 'id' | 'teacherId'> = {
+      const sessionData: Omit<Session, 'id'> = {
         classId: cls.id,
+        teacherId: teacherId, // Important for security rules
         startTime: Date.now(),
         endTime: null,
         active: true,
       };
 
-      await addDocumentNonBlocking(collection(firestore, 'sessions'), { ...sessionData, teacherId });
+      await addDocumentNonBlocking(collection(firestore, 'sessions'), sessionData);
     }
   };
 
@@ -242,7 +251,7 @@ export default function TeacherDashboardPage() {
               </TableHeader>
               <TableBody>
                 {teacherClasses && teacherClasses.length > 0 ? (
-                  teacherClasses.map(c => (
+                  teacherClasses.slice(0, 5).map(c => (
                     <TableRow key={c.id}>
                       <TableCell className="font-medium">{c.name}</TableCell>
                       <TableCell>{c.studentIds.length}</TableCell>
@@ -269,3 +278,5 @@ export default function TeacherDashboardPage() {
     </div>
   );
 }
+
+    
