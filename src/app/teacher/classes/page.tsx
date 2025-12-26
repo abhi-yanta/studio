@@ -9,9 +9,9 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useToast } from "@/hooks/use-toast";
-import { useUser, useCollection, useMemoFirebase, addDocumentNonBlocking, deleteDocumentNonBlocking, updateDocumentNonBlocking, useFirestore } from '@/firebase';
+import { useUser, useCollection, useMemoFirebase, updateDocumentNonBlocking, useFirestore } from '@/firebase';
 import { collection, query, where, doc, getDocs, writeBatch, addDoc } from 'firebase/firestore';
-import { type Class, type Student } from '@/lib/data';
+import { type Class } from '@/lib/data';
 import { PlusCircle, Trash2, UserPlus, Loader2 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { Badge } from '@/components/ui/badge';
@@ -34,6 +34,7 @@ function CreateClassDialog() {
     const { toast } = useToast();
     const { user, firestore } = useUser();
     const teacherId = user?.uid;
+    const [isCreating, setIsCreating] = useState(false);
 
     const handleCreateClass = async () => {
         if (!firestore || !teacherId) {
@@ -52,9 +53,10 @@ function CreateClassDialog() {
             });
             return;
         }
+        setIsCreating(true);
 
         try {
-            const newClassData: Omit<Class, 'id'> = {
+            const newClassData = {
                 name: newClassName,
                 schedule: newClassSchedule,
                 teacherId: teacherId,
@@ -78,6 +80,8 @@ function CreateClassDialog() {
                 title: "Creation Failed",
                 description: "An error occurred while creating the class.",
             });
+        } finally {
+            setIsCreating(false);
         }
     };
 
@@ -106,10 +110,11 @@ function CreateClassDialog() {
                     </div>
                 </div>
                 <DialogFooter>
-                    <DialogClose asChild>
-                        <Button variant="outline">Cancel</Button>
-                    </DialogClose>
-                    <Button onClick={handleCreateClass} disabled={!firestore}>Create Class</Button>
+                    <Button variant="outline" onClick={() => setIsOpen(false)}>Cancel</Button>
+                    <Button onClick={handleCreateClass} disabled={isCreating || !firestore}>
+                        {isCreating && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                        Create Class
+                    </Button>
                 </DialogFooter>
             </DialogContent>
         </Dialog>
@@ -124,6 +129,7 @@ export default function ManageClassesPage() {
   const [isAddStudentDialogOpen, setIsAddStudentDialogOpen] = useState(false);
   const [selectedClass, setSelectedClass] = useState<Class | null>(null);
   const [studentEmailToAdd, setStudentEmailToAdd] = useState('');
+  const [isAddingStudent, setIsAddingStudent] = useState(false);
 
   useEffect(() => {
     if (!isUserLoading && !user) {
@@ -194,6 +200,7 @@ export default function ManageClassesPage() {
         });
         return;
     }
+    setIsAddingStudent(true);
 
     try {
         const studentsRef = collection(firestore, 'students');
@@ -238,6 +245,8 @@ export default function ManageClassesPage() {
             description: "An unexpected error occurred. Please try again.",
         });
         console.error("Error adding student:", error);
+    } finally {
+        setIsAddingStudent(false);
     }
   };
 
@@ -343,7 +352,10 @@ export default function ManageClassesPage() {
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setIsAddStudentDialogOpen(false)}>Cancel</Button>
-            <Button onClick={handleAddStudent}>Add Student</Button>
+            <Button onClick={handleAddStudent} disabled={isAddingStudent}>
+                {isAddingStudent && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                Add Student
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

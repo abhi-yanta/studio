@@ -5,7 +5,7 @@ import React, { useState, useMemo, useEffect } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useUser, useCollection, useMemoFirebase, useFirestore } from '@/firebase';
-import { collection, query, where, doc, getDocs, collectionGroup } from 'firebase/firestore';
+import { collection, query, where, doc, getDocs, documentId } from 'firebase/firestore';
 import { type Class, type Student } from '@/lib/data';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -44,11 +44,9 @@ export default function ManageStudentsPage() {
             let studentIdsToFetch: string[] = [];
 
             if (selectedClassId === 'all') {
-                // Get unique student IDs from all classes
                 const allStudentIds = teacherClasses.flatMap(c => c.studentIds);
                 studentIdsToFetch = [...new Set(allStudentIds)];
             } else {
-                // Get student IDs from the selected class
                 const selectedClass = teacherClasses.find(c => c.id === selectedClassId);
                 if (selectedClass) {
                     studentIdsToFetch = selectedClass.studentIds;
@@ -61,14 +59,13 @@ export default function ManageStudentsPage() {
                 return;
             }
 
-            // Firestore 'in' query is limited to 30 items per query.
             const studentChunks: Student[] = [];
             for (let i = 0; i < studentIdsToFetch.length; i += 30) {
                 const chunkIds = studentIdsToFetch.slice(i, i + 30);
                 if (chunkIds.length > 0) {
-                    const studentsQuery = query(collection(firestore, 'students'), where('id', 'in', chunkIds));
+                    const studentsQuery = query(collection(firestore, 'students'), where(documentId(), 'in', chunkIds));
                     const studentSnap = await getDocs(studentsQuery);
-                    const chunkData = studentSnap.docs.map(d => d.data() as Student);
+                    const chunkData = studentSnap.docs.map(d => ({ ...d.data(), id: d.id }) as Student);
                     studentChunks.push(...chunkData);
                 }
             }

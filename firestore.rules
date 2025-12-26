@@ -44,7 +44,9 @@ service cloud.firestore {
     // They can be updated (e.g. to end them) by the teacher who created them.
     match /sessions/{sessionId} {
       allow read: if isSignedIn();
+      // A teacher can create a session for a class they teach. We need to check the teacherId on the class document.
       allow create: if isTeacher() && get(/databases/$(database)/documents/classes/$(request.resource.data.classId)).data.teacherId == request.auth.uid;
+      // A teacher can update/delete a session if they are the teacher for the class of that session.
       allow update, delete: if isTeacher() && get(/databases/$(database)/documents/classes/$(resource.data.classId)).data.teacherId == request.auth.uid;
     }
 
@@ -60,5 +62,3 @@ service cloud.firestore {
     }
   }
 }
-
-    
