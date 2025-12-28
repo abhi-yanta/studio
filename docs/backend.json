@@ -82,6 +82,10 @@
         "definition": { "schema": { "$ref": "#/entities/Student" }, "description": "Stores student profile information." }
       },
       {
+          "path": "/students/{studentId}/attendance/{attendanceId}",
+          "definition": { "schema": { "$ref": "#/entities/AttendanceRecord" }, "description": "Stores attendance records for a specific student." }
+      },
+      {
         "path": "/teachers/{teacherId}",
         "definition": { "schema": { "$ref": "#/entities/Teacher" }, "description": "Stores teacher profile information." }
       },

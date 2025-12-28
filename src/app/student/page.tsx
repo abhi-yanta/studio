@@ -1,7 +1,7 @@
 
 "use client";
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import Image from 'next/image';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -13,9 +13,10 @@ import { type Class, type AttendanceRecord } from '@/lib/data';
 import { BarChart, CheckCircle2, ScanLine, XCircle, Loader2 } from 'lucide-react';
 import { Bar, CartesianGrid, XAxis, YAxis, ResponsiveContainer, BarChart as RechartsBarChart } from 'recharts';
 import { ChartContainer, ChartTooltip, ChartTooltipContent } from '@/components/ui/chart';
-import { useUser, useCollection, useMemoFirebase, setDocumentNonBlocking, useFirestore } from '@/firebase';
+import { useUser, useCollection, useMemoFirebase, addDocumentNonBlocking, useFirestore } from '@/firebase';
 import { useRouter } from 'next/navigation';
-import { collection, query, where, doc, getDocs } from 'firebase/firestore';
+import { collection, query, where, getDocs } from 'firebase/firestore';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 
 export default function StudentDashboardPage() {
   const { toast } = useToast();
@@ -28,11 +29,48 @@ export default function StudentDashboardPage() {
   const [openScanDialog, setOpenScanDialog] = useState(false);
   const [allClasses, setAllClasses] = useState<Class[]>([]);
 
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const [hasCameraPermission, setHasCameraPermission] = useState<boolean | null>(null);
+
   useEffect(() => {
     if (!isUserLoading && !user) {
       router.push('/student/login');
     }
   }, [user, isUserLoading, router]);
+
+  useEffect(() => {
+    if (!openScanDialog) return;
+
+    const getCameraPermission = async () => {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ video: true });
+        setHasCameraPermission(true);
+
+        if (videoRef.current) {
+          videoRef.current.srcObject = stream;
+        }
+      } catch (error) {
+        console.error('Error accessing camera:', error);
+        setHasCameraPermission(false);
+        toast({
+          variant: 'destructive',
+          title: 'Camera Access Denied',
+          description: 'Please enable camera permissions in your browser settings to use this feature.',
+        });
+      }
+    };
+
+    getCameraPermission();
+    
+    // Cleanup function to stop the camera stream
+    return () => {
+        if(videoRef.current && videoRef.current.srcObject) {
+            const stream = videoRef.current.srcObject as MediaStream;
+            stream.getTracks().forEach(track => track.stop());
+        }
+    }
+  }, [openScanDialog, toast]);
+
 
   const studentId = useMemo(() => user?.uid, [user]);
 
@@ -45,7 +83,7 @@ export default function StudentDashboardPage() {
   
   const attendanceRecordsQuery = useMemoFirebase(() => {
     if (!studentId || !firestore) return null;
-    return query(collection(firestore, 'attendance'), where('studentId', '==', studentId));
+    return collection(firestore, `students/${studentId}/attendance`);
   }, [studentId, firestore]);
 
   const { data: attendance, isLoading: isLoadingAttendance } = useCollection<AttendanceRecord>(attendanceRecordsQuery);
@@ -72,7 +110,8 @@ export default function StudentDashboardPage() {
             throw new Error("Invalid QR code data.");
         }
 
-        const attendanceRef = doc(firestore, 'attendance', `${sessionId}_${studentId}`);
+        // Write to the student's own attendance subcollection
+        const studentAttendanceRef = collection(firestore, 'students', studentId, 'attendance');
         const attendanceData: Omit<AttendanceRecord, 'id'> = {
             classId,
             sessionId,
@@ -80,8 +119,12 @@ export default function StudentDashboardPage() {
             scanTime: Date.now(),
             status: 'Present',
         };
-        
-        await setDocumentNonBlocking(attendanceRef, attendanceData, {});
+        await addDocumentNonBlocking(studentAttendanceRef, attendanceData);
+
+        // Also write a copy to the session's attendance for the teacher to see in real-time
+        const sessionAttendanceRef = collection(firestore, 'sessions', sessionId, 'attendance');
+        await addDocumentNonBlocking(sessionAttendanceRef, { ...attendanceData, studentId: studentId });
+
 
         setIsScanning(false);
         setScanSuccess(true);
@@ -137,10 +180,6 @@ export default function StudentDashboardPage() {
   const attendanceByClass = useMemo(() => {
     if (!studentClasses || !attendance) return [];
     
-    // We need total number of sessions for each class to calculate percentage accurately.
-    // This is not easily available without another query.
-    // For now, let's calculate based on recorded attendance. This is not a true percentage
-    // of all time attendance, but percentage of recorded sessions student was present for.
     return studentClasses.map(c => {
         const records = attendance.filter(a => a.classId === c.id);
         const present = records.filter(r => r.status === 'Present').length;
@@ -186,7 +225,7 @@ export default function StudentDashboardPage() {
             <CardContent>
               <Dialog open={openScanDialog} onOpenChange={setOpenScanDialog}>
                 <DialogTrigger asChild>
-                  <Button size="lg" className="w-full md:w-auto" onClick={() => { setScanSuccess(false); setIsScanning(false); }}>
+                  <Button size="lg" className="w-full md:w-auto" onClick={() => { setScanSuccess(false); setIsScanning(false); setHasCameraPermission(null) }}>
                     <ScanLine className="mr-2 h-5 w-5" />
                     Open Scanner
                   </Button>
@@ -199,18 +238,28 @@ export default function StudentDashboardPage() {
                     </DialogDescription>
                   </DialogHeader>
                   <div className="relative w-full aspect-square rounded-lg overflow-hidden bg-slate-900 flex items-center justify-center">
-                    {!scanSuccess && (
+                    <video ref={videoRef} className="w-full h-full object-cover" autoPlay muted playsInline />
+                    
+                    {hasCameraPermission === false && (
+                       <Alert variant="destructive" className="absolute bottom-4 left-4 right-4 bg-red-900/80 border-red-500 text-white">
+                          <AlertTitle>Camera Access Required</AlertTitle>
+                          <AlertDescription>
+                            Please allow camera access to use this feature. You may need to refresh the page and grant permission.
+                          </AlertDescription>
+                      </Alert>
+                    )}
+
+                    {!scanSuccess && hasCameraPermission && (
                       <>
-                        <Image src="https://picsum.photos/seed/camera-bg/400/400" alt="Camera feed placeholder" fill objectFit="cover" className="opacity-30 blur-sm" data-ai-hint="camera blur" />
-                        <div className="absolute top-0 left-0 w-full h-full bg-black/50" />
                         {isScanning && (
                            <div className="absolute top-0 left-0 w-full h-1 bg-primary/70 animate-scan-line shadow-primary" />
                         )}
-                        <ScanLine className="w-32 h-32 text-white/40" />
+                        <ScanLine className="absolute w-32 h-32 text-white/40" />
                       </>
                     )}
+                    
                     {scanSuccess && (
-                      <div className="flex flex-col items-center justify-center gap-4 text-center text-white">
+                      <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 text-center text-white bg-black/70">
                         <CheckCircle2 className="w-24 h-24 text-green-400" />
                         <h3 className="text-2xl font-bold">Attendance Recorded!</h3>
                         <p className="text-muted-foreground text-white/80">You can now close this window.</p>
@@ -219,7 +268,7 @@ export default function StudentDashboardPage() {
                   </div>
                   <CardFooter className="pt-6">
                     {!isScanning && !scanSuccess && (
-                      <Button onClick={simulateScan} className="w-full" variant="secondary">
+                      <Button onClick={simulateScan} className="w-full" variant="secondary" disabled={hasCameraPermission === false}>
                         Simulate Scan
                       </Button>
                     )}

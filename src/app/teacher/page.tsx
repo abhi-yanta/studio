@@ -43,8 +43,6 @@ export default function TeacherDashboardPage() {
 
   const activeSessionQuery = useMemoFirebase(() => {
       if (!teacherId || !firestore) return null;
-      // This assumes a teacher can only have one active session at a time, which is enforced by the UI logic.
-      // For more robust enforcement, a Firestore transaction or cloud function would be needed.
       const teacherClassIds = teacherClasses?.map(c => c.id) || [];
       if (teacherClassIds.length === 0) return null;
 
@@ -73,7 +71,7 @@ export default function TeacherDashboardPage() {
 
   const activeSessionAttendanceQuery = useMemoFirebase(() => {
     if (!activeSession || !firestore) return null;
-    return query(collection(firestore, 'attendance'), where('sessionId', '==', activeSession.id));
+    return collection(firestore, 'sessions', activeSession.id, 'attendance');
   }, [activeSession, firestore]);
 
   const { data: presentStudents, isLoading: isLoadingAttendance } = useCollection<AttendanceRecord>(activeSessionAttendanceQuery);
@@ -278,5 +276,3 @@ export default function TeacherDashboardPage() {
     </div>
   );
 }
-
-    
