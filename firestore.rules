@@ -26,7 +26,9 @@ service cloud.firestore {
 
       // A student can create, read, and list their own attendance records.
       match /attendance/{attendanceId} {
-        allow read, list, create: if isOwner(studentId) && request.resource.data.studentId == studentId;
+        allow read: if isOwner(studentId);
+        allow list: if isOwner(studentId);
+        allow create: if isOwner(studentId) && request.resource.data.studentId == studentId;
       }
     }
 
@@ -50,7 +52,7 @@ service cloud.firestore {
     match /sessions/{sessionId} {
       allow read: if isSignedIn();
       // A teacher can create a session for a class they teach.
-      allow create: if isTeacher() && request.resource.data.teacherId == request.auth.uid
+      allow create: if isTeacher() 
                     && get(/databases/$(database)/documents/classes/$(request.resource.data.classId)).data.teacherId == request.auth.uid;
       // A teacher can update/delete a session if they are the teacher for the class of that session.
       allow update, delete: if isTeacher() && get(/databases/$(database)/documents/classes/$(resource.data.classId)).data.teacherId == request.auth.uid;
