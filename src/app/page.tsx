@@ -26,13 +26,13 @@ export default function Home() {
             </div>
             <CardTitle className="text-2xl font-headline">Teacher Portal</CardTitle>
             <CardDescription>
-              Manage classes, start sessions, and track attendance in real-time.
+              Manage classes, start sessions, and track attendance.
             </CardDescription>
           </CardHeader>
           <CardContent className="text-center">
             <Button asChild size="lg" className="w-full">
-              <Link href="/teacher">
-                Go to Teacher Login / Dashboard <ArrowRight className="ml-2 h-5 w-5" />
+              <Link href="/teacher/login">
+                Teacher Login / Sign Up <ArrowRight className="ml-2 h-5 w-5" />
               </Link>
             </Button>
           </CardContent>
@@ -50,8 +50,8 @@ export default function Home() {
           </CardHeader>
           <CardContent className="text-center">
             <Button asChild size="lg" className="w-full">
-              <Link href="/student">
-                Go to Student Login / Dashboard <ArrowRight className="ml-2 h-5 w-5" />
+              <Link href="/student/login">
+                Student Login / Sign Up <ArrowRight className="ml-2 h-5 w-5" />
               </Link>
             </Button>
           </CardContent>
