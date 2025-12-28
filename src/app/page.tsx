@@ -1,3 +1,4 @@
+
 import Link from 'next/link';
 import { ArrowRight, User, UserCog } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -18,39 +19,39 @@ export default function Home() {
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-8 max-w-4xl w-full">
-        <Card className="hover:shadow-xl transition-shadow duration-300">
+        <Card className="hover:shadow-xl transition-shadow duration-300 transform hover:-translate-y-1">
           <CardHeader className="items-center text-center">
             <div className="p-4 bg-primary/10 rounded-full mb-4">
               <UserCog className="h-10 w-10 text-primary" />
             </div>
             <CardTitle className="text-2xl font-headline">Teacher Portal</CardTitle>
             <CardDescription>
-              Manage your classes, generate QR codes for sessions, and track attendance in real-time.
+              Manage classes, start sessions, and track attendance in real-time.
             </CardDescription>
           </CardHeader>
           <CardContent className="text-center">
             <Button asChild size="lg" className="w-full">
               <Link href="/teacher">
-                Go to Teacher Dashboard <ArrowRight className="ml-2 h-5 w-5" />
+                Go to Teacher Login / Dashboard <ArrowRight className="ml-2 h-5 w-5" />
               </Link>
             </Button>
           </CardContent>
         </Card>
 
-        <Card className="hover:shadow-xl transition-shadow duration-300">
+        <Card className="hover:shadow-xl transition-shadow duration-300 transform hover:-translate-y-1">
           <CardHeader className="items-center text-center">
             <div className="p-4 bg-primary/10 rounded-full mb-4">
               <User className="h-10 w-10 text-primary" />
             </div>
             <CardTitle className="text-2xl font-headline">Student Portal</CardTitle>
             <CardDescription>
-              Scan QR codes to mark your attendance, view your history, and check upcoming classes.
+              Scan QR codes to mark your attendance and view your history.
             </CardDescription>
           </CardHeader>
           <CardContent className="text-center">
             <Button asChild size="lg" className="w-full">
               <Link href="/student">
-                Go to Student Dashboard <ArrowRight className="ml-2 h-5 w-5" />
+                Go to Student Login / Dashboard <ArrowRight className="ml-2 h-5 w-5" />
               </Link>
             </Button>
           </CardContent>
